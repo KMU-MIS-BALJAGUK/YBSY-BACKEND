@@ -82,6 +82,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - `redirectUri`는 서버 설정의 허용 목록에 있는 값만 받는다(NFR-SEC-4).
 - Refresh 토큰은 DB에 해시만 저장하고, 재발급마다 새 토큰으로 교체한다. 이미 쓴 토큰이 다시 오면 그 사용자의 토큰을 모두 폐기한다.
 - 필요한 설정: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_SECRET` (`.env.example`).
+- JWT 라이브러리: Nimbus(`spring-boot-starter-oauth2-resource-server`의 `NimbusJwtEncoder`/`NimbusJwtDecoder`). Access JWT 는 HS256, claim 은 `iss`·`sub`(사용자 id)·`iat`·`exp`·`jti` 만 둔다(`global/security/jwt/JwtTokenProvider`). Google id_token 검증도 같은 라이브러리로 한다.
 - Google Cloud Console에 새 OAuth 클라이언트(웹)를 만들고 리디렉션 URI `http://localhost:5173/auth/callback`(+ 운영 주소)을 등록한다.
 
 ## 4. 테이블 · DB 함수 이전
