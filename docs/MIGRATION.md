@@ -93,8 +93,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | 원본 (PostgreSQL) | 이전 후 (MySQL) | 담당 | 바꿀 점 |
 |---|---|---|---|
 | `auth.users` | `users`, `refresh_tokens` | A | 직접 생성. `google_sub` UNIQUE |
-| `profiles` | `profiles` | A | 학기 설정 중복(`profiles` ↔ `semesters`) 정리 — B와 함께 결정 |
-| `semesters` | `semesters` | B | |
+| `profiles` | `profiles` | A | 학기 설정 칸 없음(학기 설정은 `semesters`에만, PR #5 합의). `current_semester_id`는 B 마이그레이션(`V202611292142__create_semesters`)에서 추가, FK `ON DELETE SET NULL` |
+| `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산 |
 | `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
 | `plans` | `plans` | C | CHECK 제약 다수 → DB 제약 + DTO 검증. `study_days[]` → 별도 표현 |
 | `certificates` | `certificates` | C | 공용/개인(`owner_id`) 분리 여부 토론 |
@@ -117,7 +117,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 
 | 원본 | 하던 일 | 옮길 위치 | 담당 | 상태 |
 |---|---|---|---|---|
-| `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `AuthService` → `SemesterService` | A·B | ⬜ |
+| `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `AuthService` → `SemesterService.createFirstSemester(userId)` | A·B | 🟨 (B 완료, A 호출 대기) |
 | `hook_google_only_signup` | Google·데모만 가입 | `AuthService` | A | ⬜ |
 | `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile` 엔티티 메서드 | A | ⬜ |
 | `delete_my_account` | 탈퇴(데모 차단) | `UserService` | A | ⬜ |
