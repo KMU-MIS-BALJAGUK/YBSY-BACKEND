@@ -28,7 +28,7 @@
 | 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급 | FR-01-3 | ⬜ |
 | 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | Refresh 토큰 폐기 | FR-01-5 | ⬜ |
 | 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
-| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 | FR-01-7 | ⬜ |
+| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | 🟨 |
 | 내 정보 조회 | `from('profiles').select` | `GET /me` | | | ⬜ |
 | 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 학기 설정은 B(`SemesterService`)에 위임, 동의 시각은 처음 한 번만 서버 시각으로 기록 | FR-02-3~5, FR-09-1 | ⬜ |
 | 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단, 모든 데이터 CASCADE 삭제 | FR-09-2 | ⬜ |
