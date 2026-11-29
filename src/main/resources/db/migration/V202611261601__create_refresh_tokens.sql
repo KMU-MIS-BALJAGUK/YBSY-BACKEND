@@ -2,7 +2,7 @@
 CREATE TABLE refresh_tokens (
     id          BIGINT  NOT NULL AUTO_INCREMENT,
     user_id     BIGINT  NOT NULL,
-    token_hash  CHAR(64) NOT NULL,
+    token_hash  VARCHAR(64) NOT NULL,
     expires_at  DATETIME(6) NOT NULL,
     revoked_at  DATETIME(6) NULL,
     created_at  DATETIME(6) NOT NULL,
