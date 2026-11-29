@@ -58,10 +58,10 @@ class AuthControllerTest {
     @MockitoBean private GoogleIdTokenVerifier googleIdTokenVerifier;
 
     @Test
-    @DisplayName("처음 로그인하면 사용자와 프로필이 만들어지고 Access 토큰과 Refresh 쿠키를 받는다")
+    @DisplayName("처음 로그인하면 사용자와 프로필(Google 이름)이 만들어지고 Access 토큰과 Refresh 쿠키를 받는다")
     void firstLoginSignsUp() throws Exception {
         // given
-        googleReturns("google-sub-1", "me@gmail.com");
+        googleReturns("google-sub-1", "me@gmail.com", "박승수");
 
         // when
         MvcResult result = login("auth-code", VERIFIER, REDIRECT_URI)
@@ -73,7 +73,7 @@ class AuthControllerTest {
         // then: 가입
         User user = userRepository.findByGoogleSub("google-sub-1").orElseThrow();
         assertThat(user.getEmail()).isEqualTo("me@gmail.com");
-        assertThat(profileRepository.findByUserId(user.getId())).isPresent();
+        assertThat(profileRepository.findByUserId(user.getId()).orElseThrow().getDisplayName()).isEqualTo("박승수");
 
         // then: Access 토큰 안의 사용자 id
         String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
@@ -106,6 +106,34 @@ class AuthControllerTest {
         // then
         assertThat(userRepository.count()).isEqualTo(1);
         assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isEqualTo("new@gmail.com");
+    }
+
+    @Test
+    @DisplayName("다시 로그인할 때는 Google 이름으로 덮어쓰지 않는다 (사용자가 바꾼 이름 유지)")
+    void returningUserKeepsDisplayName() throws Exception {
+        // given: 가입 후 사용자가 이름을 바꿨다
+        googleReturns("google-sub-1", "me@gmail.com", "박승수");
+        login("code-1", VERIFIER, REDIRECT_URI).andExpect(status().isOk());
+        Long userId = userRepository.findByGoogleSub("google-sub-1").orElseThrow().getId();
+        profileRepository.findByUserId(userId).orElseThrow().changeDisplayName("승수");
+
+        // when: Google 이름은 그대로인 채 다시 로그인
+        googleReturns("google-sub-1", "me@gmail.com", "박승수");
+        login("code-2", VERIFIER, REDIRECT_URI).andExpect(status().isOk());
+
+        // then
+        assertThat(profileRepository.findByUserId(userId).orElseThrow().getDisplayName()).isEqualTo("승수");
+    }
+
+    @Test
+    @DisplayName("Google 이름이 40자를 넘으면 앞 40자만 저장하고 로그인은 성공한다")
+    void longGoogleNameIsCut() throws Exception {
+        googleReturns("google-sub-1", "me@gmail.com", "가".repeat(45));
+
+        login("auth-code", VERIFIER, REDIRECT_URI).andExpect(status().isOk());
+
+        Long userId = userRepository.findByGoogleSub("google-sub-1").orElseThrow().getId();
+        assertThat(profileRepository.findByUserId(userId).orElseThrow().getDisplayName()).isEqualTo("가".repeat(40));
     }
 
     @Test
@@ -156,8 +184,12 @@ class AuthControllerTest {
     }
 
     private void googleReturns(String sub, String email) {
+        googleReturns(sub, email, null);
+    }
+
+    private void googleReturns(String sub, String email, String name) {
         given(googleTokenClient.exchangeCode(any(), any(), any())).willReturn("fake-id-token");
-        given(googleIdTokenVerifier.verify("fake-id-token")).willReturn(new GoogleUser(sub, email));
+        given(googleIdTokenVerifier.verify("fake-id-token")).willReturn(new GoogleUser(sub, email, name));
     }
 
     private org.springframework.test.web.servlet.ResultActions login(String code, String verifier, String redirectUri)
