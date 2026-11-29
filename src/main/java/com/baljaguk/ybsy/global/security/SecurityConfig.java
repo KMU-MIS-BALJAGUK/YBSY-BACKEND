@@ -1,6 +1,8 @@
 package com.baljaguk.ybsy.global.security;
 
 import com.baljaguk.ybsy.global.config.CorsProperties;
+import com.baljaguk.ybsy.global.security.jwt.JwtAuthenticationFilter;
+import com.baljaguk.ybsy.global.security.jwt.JwtTokenProvider;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +13,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -18,8 +21,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * 보안 뼈대.
  * - 세션을 만들지 않는다(STATELESS). 로그인 상태는 JWT 로만 판단한다.
- * - JWT 검증 필터와 /auth/** 공개 경로는 인증 이슈(Google 로그인)에서 추가한다.
- * - 그 전까지는 문서·상태 확인 외 모든 요청이 401 이다.
+ * - 요청마다 {@link JwtAuthenticationFilter} 가 Bearer 토큰을 확인해 현재 사용자를 정한다.
+ * - PUBLIC_PATHS 외 모든 요청은 로그인이 필요하고, 로그인 안 된 요청은 401 JSON 으로 응답한다.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -33,6 +36,7 @@ public class SecurityConfig {
 
     private final CorsProperties corsProperties;
     private final JsonAuthErrorHandler authErrorHandler;
+    private final JwtTokenProvider jwtTokenProvider;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -48,7 +52,10 @@ public class SecurityConfig {
                         .accessDeniedHandler(authErrorHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .anyRequest().authenticated());
+                        .anyRequest().authenticated())
+                // 아이디·비밀번호 로그인 필터 자리 앞에 끼운다. 그 뒤의 권한 검사보다 먼저 사용자가 정해져야 한다.
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
