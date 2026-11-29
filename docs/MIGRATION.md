@@ -119,9 +119,9 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | 원본 | 하던 일 | 옮길 위치 | 담당 | 상태 |
 |---|---|---|---|---|
 | `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `AuthService` → `SemesterService` | A·B | ⬜ |
-| `hook_google_only_signup` | Google·데모만 가입 | `AuthService` | A | ⬜ |
-| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile` 엔티티 메서드 | A | ⬜ |
-| `delete_my_account` | 탈퇴(데모 차단) | `UserService` | A | ⬜ |
+| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 뿐이라 별도 코드 없음 (데모는 `/auth/demo` 예정) | A | 🟨 |
+| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | 🟨 |
+| `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | 🟨 |
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester`, `current_semester_id`, `fill_semester_id` | 학기 설정 동기화·현재 학기 자동 채움 | `SemesterService` | B | ⬜ |
 | `switch_semester`, `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
