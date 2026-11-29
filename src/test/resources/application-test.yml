@@ -13,3 +13,7 @@ app:
   jwt:
     # 테스트 전용 고정 키 (운영·로컬에서 쓰지 않는다)
     secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtZm9yLXlic3ktdW5pdC10ZXN0cw==
+  google:
+    client-id: test-client-id
+    client-secret: test-client-secret
+    allowed-redirect-uris: http://localhost:5173/auth/callback
