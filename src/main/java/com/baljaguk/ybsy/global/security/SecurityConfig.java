@@ -29,6 +29,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
+            "/auth/**", // 로그인·토큰 재발급·로그아웃: Access 토큰이 없거나 만료된 상태에서 부른다
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health",
             "/error"
