@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,5 +37,32 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.create(result.refreshToken()).toString())
                 .body(TokenResponse.from(result.accessToken()));
+    }
+
+    @Operation(
+            summary = "토큰 재발급",
+            description = """
+                    Refresh 쿠키로 새 Access JWT 를 받는다. Refresh 토큰도 새것으로 바뀐다(Set-Cookie).
+                    Access 토큰이 만료돼 401 을 받으면 이것을 한 번 부르고, 여기서도 401 이면 로그인 화면으로 보낸다.
+                    본문은 보내지 않는다. credentials: 'include' 로 호출해야 쿠키가 실린다.""")
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponse> refresh(
+            @CookieValue(name = RefreshTokenCookies.NAME, required = false) String refreshToken) {
+        LoginResult result = authService.refresh(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.create(result.refreshToken()).toString())
+                .body(TokenResponse.from(result.accessToken()));
+    }
+
+    @Operation(
+            summary = "로그아웃",
+            description = "이 기기의 Refresh 토큰을 지우고 쿠키를 삭제한다. 이미 로그아웃된 상태여도 204 다.")
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = RefreshTokenCookies.NAME, required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.expire().toString())
+                .build();
     }
 }
