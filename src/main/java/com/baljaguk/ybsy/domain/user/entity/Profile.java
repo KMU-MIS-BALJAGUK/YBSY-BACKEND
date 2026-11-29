@@ -46,9 +46,30 @@ public class Profile extends BaseTimeEntity {
         this.user = user;
     }
 
-    /** 가입할 때 빈 프로필을 만든다. 이름·동의는 온보딩에서 채운다. */
+    /** 가입할 때 빈 프로필을 만든다. 동의는 온보딩에서 채운다. */
     public static Profile createFor(User user) {
         return new Profile(user);
+    }
+
+    /**
+     * 가입할 때 처음 이름을 넣어 프로필을 만든다 (FR-01-10, 원본 handle_new_user 의 left(name, 40)).
+     * Google 이름이 40자를 넘으면 오류 대신 앞 40자만 쓴다. 이름 때문에 로그인이 실패하면 안 되기 때문이다.
+     */
+    public static Profile createFor(User user, String initialDisplayName) {
+        Profile profile = new Profile(user);
+        if (initialDisplayName != null) {
+            profile.changeDisplayName(cut(initialDisplayName.strip(), DISPLAY_NAME_MAX_LENGTH));
+        }
+        return profile;
+    }
+
+    /** 앞에서 max 글자까지 자른다. 이모지처럼 두 칸짜리 글자(서로게이트 쌍)를 반으로 가르지 않는다. */
+    private static String cut(String value, int max) {
+        if (value.length() <= max) {
+            return value;
+        }
+        int end = Character.isHighSurrogate(value.charAt(max - 1)) ? max - 1 : max;
+        return value.substring(0, end);
     }
 
     /** 표시 이름 변경. 빈 문자열은 "이름 없음"(null)으로 본다. */

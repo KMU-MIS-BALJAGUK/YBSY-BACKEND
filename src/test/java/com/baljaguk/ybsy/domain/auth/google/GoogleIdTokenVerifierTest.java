@@ -51,11 +51,19 @@ class GoogleIdTokenVerifierTest {
     }
 
     @Test
-    @DisplayName("올바른 id_token 이면 sub 와 이메일을 꺼낸다")
+    @DisplayName("올바른 id_token 이면 sub · 이메일 · 이름을 꺼낸다")
     void valid() {
         GoogleUser user = verifier().verify(idToken(c -> {}));
 
-        assertThat(user).isEqualTo(new GoogleUser("google-sub-1", "me@gmail.com"));
+        assertThat(user).isEqualTo(new GoogleUser("google-sub-1", "me@gmail.com", "박승수"));
+    }
+
+    @Test
+    @DisplayName("이름(name)이 없는 토큰도 받는다. 이름은 null")
+    void withoutName() {
+        GoogleUser user = verifier().verify(idToken(c -> c.claims(claims -> claims.remove("name"))));
+
+        assertThat(user.name()).isNull();
     }
 
     @Test
@@ -125,6 +133,7 @@ class GoogleIdTokenVerifierTest {
                 .issuedAt(NOW.minusSeconds(10))
                 .expiresAt(NOW.plus(Duration.ofHours(1)))
                 .claim("email", "me@gmail.com")
+                .claim("name", "박승수")
                 .claim("email_verified", true);
         customizer.accept(claims);
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();

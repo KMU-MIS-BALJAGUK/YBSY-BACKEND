@@ -67,7 +67,7 @@ public class GoogleIdTokenVerifier {
         if (!isEmailVerified(jwt.getClaim("email_verified"))) {
             throw new BusinessException(ErrorCode.AUTH_GOOGLE_EMAIL_NOT_VERIFIED);
         }
-        return new GoogleUser(jwt.getSubject(), email);
+        return new GoogleUser(jwt.getSubject(), email, jwt.getClaimAsString("name"));
     }
 
     /** Google 은 보통 true(불리언)를 주지만, 예전 형식인 "true"(문자열)도 받아 준다. */

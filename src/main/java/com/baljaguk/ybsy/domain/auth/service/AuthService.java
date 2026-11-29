@@ -40,7 +40,7 @@ public class AuthService {
         String idToken = googleTokenClient.exchangeCode(code, codeVerifier, redirectUri);
         GoogleUser googleUser = googleIdTokenVerifier.verify(idToken);
 
-        User user = userService.findOrCreateGoogleUser(googleUser.sub(), googleUser.email());
+        User user = userService.findOrCreateGoogleUser(googleUser.sub(), googleUser.email(), googleUser.name());
         return issueTokens(user);
     }
 
