@@ -29,9 +29,9 @@
 | 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | 🟨 |
 | 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
 | 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 | FR-01-7 | ⬜ |
-| 내 정보 조회 | `from('profiles').select` | `GET /me` | | | ⬜ |
-| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 학기 설정은 B(`SemesterService`)에 위임, 동의 시각은 처음 한 번만 서버 시각으로 기록 | FR-02-3~5, FR-09-1 | ⬜ |
-| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단, 모든 데이터 CASCADE 삭제 | FR-09-2 | ⬜ |
+| 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe` | | 🟨 |
+| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 학기 설정은 B(`SemesterService`)에 위임, 동의 시각은 처음 한 번만 서버 시각으로 기록 (`UserService.updateMe`. 이름·동의 완료, 학기 설정은 B 대기) | FR-02-3~5, FR-09-1 | 🟨 |
+| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | 🟨 |
 
 ### B. 학기 · 내 유형 · 기록 · AI
 
