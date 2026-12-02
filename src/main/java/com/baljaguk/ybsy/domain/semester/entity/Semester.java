@@ -1,0 +1,107 @@
+package com.baljaguk.ybsy.domain.semester.entity;
+
+import com.baljaguk.ybsy.global.common.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.LocalDate;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+/**
+ * 사용자의 학기 하나와 그 학기 설정 (테이블 semesters).
+ *
+ * <p>사용자는 {@code User} 연관관계가 아니라 {@code userId} 값으로 둔다. semester 도메인이 user 도메인의
+ * 엔티티에 의존하지 않게 하려는 것이다. 사용자와의 연결은 DB FK(ON DELETE CASCADE)가 지킨다.
+ *
+ * <p>TINYINT 컬럼에는 {@code @JdbcTypeCode(SqlTypes.TINYINT)} 를 붙인다. Hibernate 는 int·Integer 를 기본으로
+ * INTEGER 로 보기 때문에, 붙이지 않으면 {@code ddl-auto: validate} 가 "타입이 다르다"며 서버 시작을 막는다.
+ */
+@Entity
+@Table(name = "semesters")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Semester extends BaseTimeEntity {
+
+    /** 원본 기본값: 중간고사 8주차, 기말고사 15주차. */
+    public static final int DEFAULT_MIDTERM_WEEK = 8;
+    public static final int DEFAULT_FINAL_WEEK = 15;
+    /** 원본 기본값: study_style default 'steady'. */
+    public static final StudyStyle DEFAULT_STUDY_STYLE = StudyStyle.STEADY;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private Long userId;
+
+    /** 개강일. 온보딩 전엔 null. */
+    private LocalDate semesterStart;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(nullable = false)
+    private int midtermWeek;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(nullable = false)
+    private int finalWeek;
+
+    /** 공부 성향. 원본처럼 비어 있을 수 없고 기본값은 꾸준형(STEADY). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private StudyStyle studyStyle;
+
+    // 요일별로 쓸 수 있는 시간(0~24). null = 아직 입력 안 함. 한 주 합계는 저장하지 않고 계산한다.
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer monHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer tueHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer wedHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer thuHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer friHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer satHours;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    private Integer sunHours;
+
+    private Semester(Long userId) {
+        this.userId = userId;
+        this.midtermWeek = DEFAULT_MIDTERM_WEEK;
+        this.finalWeek = DEFAULT_FINAL_WEEK;
+        this.studyStyle = DEFAULT_STUDY_STYLE;
+    }
+
+    /**
+     * 설정이 비어 있는 학기. 개강일·요일별 시간은 null 이고, 시험 주차(8·15)와 공부 성향(꾸준형)은 원본 기본값이다.
+     * 가입 직후 첫 학기를 만들 때 쓴다. 나머지는 온보딩에서 채운다.
+     */
+    public static Semester empty(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("userId 가 없습니다");
+        }
+        return new Semester(userId);
+    }
+
+    /** 개강일을 정했는지. 정하지 않은 학기는 온보딩(설정) 중인 학기다. */
+    public boolean hasStartDate() {
+        return semesterStart != null;
+    }
+}
