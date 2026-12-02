@@ -1,0 +1,109 @@
+package com.baljaguk.ybsy.domain.semester.service;
+
+import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
+import com.baljaguk.ybsy.domain.semester.entity.Semester;
+import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
+import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
+import com.baljaguk.ybsy.global.error.BusinessException;
+import com.baljaguk.ybsy.global.error.ErrorCode;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 학기 관리. 원본 SQL 함수 create_first_semester, switch_semester, start_next_semester 등을 옮긴다.
+ * 클래스 기본은 읽기 전용 트랜잭션이고, 쓰는 메서드에만 {@code @Transactional} 을 따로 붙인다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class SemesterService {
+
+    private final SemesterRepository semesterRepository;
+    // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
+    private final CurrentSemesterService currentSemesterService;
+
+    /**
+     * 가입 직후 첫 학기를 만든다 (원본 트리거 create_first_semester, FR-01-6).
+     *
+     * <p><b>호출 계약 (A: 가입 처리)</b>
+     * <ul>
+     *   <li><b>입력</b>: 방금 만든 사용자의 id. users 행이 이미 저장돼 있어야 한다(FK).</li>
+     *   <li><b>출력</b>: 만든 학기의 id. 개강일·요일별 시간은 비어 있고, 시험 주차는 8·15, 공부 성향은 꾸준형(원본 기본값)이다.</li>
+     *   <li><b>트랜잭션</b>: 전파 REQUIRED(기본값). 가입 트랜잭션 안에서 부르면 그 트랜잭션에 참여한다.
+     *       그래서 여기서 실패하면 users·profiles 생성도 함께 취소된다(원본 트리거와 같은 원자성).</li>
+     *   <li><b>현재 학기 지정은 호출한 쪽이 한다</b>: profiles 는 A 테이블이라 여기서 고치지 않는다.
+     *       돌려받은 id 로 {@code profile.changeCurrentSemester(id)} 를 불러야 한다.</li>
+     *   <li><b>예외</b>: 그 사용자에게 학기가 이미 있으면 {@link IllegalStateException}.
+     *       첫 로그인(가입)에서 한 번만 부르라는 뜻이다. 사용자 입력 오류가 아니라 호출 코드의 버그라
+     *       {@code BusinessException} 이 아니다.</li>
+     * </ul>
+     *
+     * <pre>{@code
+     * // A: UserService.signUp 안 (가입 트랜잭션)
+     * User user = userRepository.save(User.ofGoogle(sub, email));
+     * Profile profile = profileRepository.save(Profile.createFor(user));
+     * Long semesterId = semesterService.createFirstSemester(user.getId());
+     * profile.changeCurrentSemester(semesterId);
+     * }</pre>
+     *
+     * @param userId 방금 가입한 사용자 id
+     * @return 만든 학기 id
+     * @throws IllegalStateException 이미 학기가 있는 사용자
+     */
+    @Transactional
+    public Long createFirstSemester(Long userId) {
+        if (semesterRepository.existsByUserId(userId)) {
+            throw new IllegalStateException("이미 학기가 있는 사용자입니다. 첫 학기는 가입할 때만 만듭니다. userId=" + userId);
+        }
+        return semesterRepository.save(Semester.empty(userId)).getId();
+    }
+
+    /**
+     * 학기 목록 (GET /semesters). 개강일 순, 설정 중인 학기는 맨 뒤.
+     * 지금 보고 있는 학기에 {@code current = true} 를 붙여, 프론트가 /me 를 따로 부르지 않아도 고른 학기를 표시할 수 있게 한다.
+     */
+    public List<SemesterResponse> getMySemesters(Long userId) {
+        Long currentId = currentSemesterService.get(userId);
+        return semesterRepository.findAllByUserIdInDisplayOrder(userId).stream()
+                .map(semester -> SemesterResponse.of(semester, semester.getId().equals(currentId)))
+                .toList();
+    }
+
+    /**
+     * 학기 전환 (POST /semesters/{id}/switch, 원본 switch_semester).
+     *
+     * <ol>
+     *   <li>고른 학기가 내 것이 아니거나 없으면 404 {@code SEMESTER_NOT_FOUND} (원본 P0041). 존재 여부를 드러내지 않는다.</li>
+     *   <li>지금 학기를 고른 학기로 바꾼다.</li>
+     *   <li>떠나는 학기가 빈 학기면 지운다. "다음 학기 시작"을 눌렀다가 설정하지 않고 돌아온 경우다.</li>
+     * </ol>
+     * 한 트랜잭션이라 중간에 실패하면 지금 학기도 바뀌지 않는다.
+     */
+    @Transactional
+    public void switchSemester(Long userId, Long targetId) {
+        Semester target = semesterRepository.findByIdAndUserId(targetId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
+
+        Long leavingId = currentSemesterService.get(userId);
+        currentSemesterService.change(userId, target.getId());
+
+        if (leavingId != null && !leavingId.equals(target.getId())) {
+            semesterRepository.findByIdAndUserId(leavingId, userId)
+                    .filter(this::isEmptyDraft)
+                    .ifPresent(semesterRepository::delete);
+        }
+    }
+
+    /**
+     * 지워도 되는 빈 학기인지 (원본: 개강일 없음 + 계획·고른 자격증·기록 없음).
+     *
+     * <p><b>TODO(필수)</b>: 지금은 plans(C)·user_certificates(C)·study_logs(B) 테이블이 아직 없어서 개강일만 본다.
+     * 그 테이블을 만드는 PR 에서 "이 학기에 데이터가 있으면 빈 학기가 아니다" 조건을 반드시 여기에 추가한다.
+     * 빠뜨리면 개강일 없는 학기의 계획·기록이 학기 삭제와 함께 CASCADE 로 조용히 지워진다.
+     */
+    private boolean isEmptyDraft(Semester semester) {
+        return !semester.hasStartDate();
+    }
+}
