@@ -107,4 +107,21 @@ public class UserService {
         //  원본 handle_new_user 가 프로필과 함께 첫 학기를 만들었다. (docs/MIGRATION.md 2장 A "Google 로그인")
         return user;
     }
+
+    /**
+     * 데모 로그인 (local·dev 전용, FR-01-7). 데모 이메일(@hakgi.test)로 찾고, 없으면 만든다.
+     * Google 가입과 똑같이 users·profiles 를 한 트랜잭션에서 만든다.
+     *
+     * @param displayName 처음 만들 때만 쓰는 표시 이름. 이미 있는 계정이면 무시한다.
+     * @throws IllegalArgumentException 데모 도메인이 아닌 이메일 (DTO 검증을 통과했다면 일어나지 않는다)
+     */
+    @Transactional
+    public User findOrCreateDemoUser(String email, String displayName) {
+        return userRepository.findByEmail(email).orElseGet(() -> {
+            User user = userRepository.save(User.ofDemo(email));
+            profileRepository.save(Profile.createFor(user, displayName));
+            // TODO(B 와 계약): 첫 학기 생성 — Google 가입(signUp)과 같이 연결한다.
+            return user;
+        });
+    }
 }
