@@ -13,6 +13,9 @@ import com.baljaguk.ybsy.domain.auth.google.GoogleTokenClient;
 import com.baljaguk.ybsy.domain.auth.google.GoogleUser;
 import com.baljaguk.ybsy.domain.auth.repository.RefreshTokenRepository;
 import com.baljaguk.ybsy.domain.auth.service.RefreshTokenService;
+import com.baljaguk.ybsy.domain.semester.entity.Semester;
+import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
+import com.baljaguk.ybsy.domain.user.entity.Profile;
 import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
@@ -52,6 +55,7 @@ class AuthControllerTest {
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @Autowired private UserRepository userRepository;
     @Autowired private ProfileRepository profileRepository;
+    @Autowired private SemesterRepository semesterRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
 
     @MockitoBean private GoogleTokenClient googleTokenClient;
@@ -73,7 +77,14 @@ class AuthControllerTest {
         // then: 가입
         User user = userRepository.findByGoogleSub("google-sub-1").orElseThrow();
         assertThat(user.getEmail()).isEqualTo("me@gmail.com");
-        assertThat(profileRepository.findByUserId(user.getId()).orElseThrow().getDisplayName()).isEqualTo("박승수");
+        Profile profile = profileRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(profile.getDisplayName()).isEqualTo("박승수");
+
+        // then: 첫 학기가 만들어지고 현재 학기로 지정된다 (원본 create_first_semester)
+        assertThat(semesterRepository.findAll()).hasSize(1);
+        Semester first = semesterRepository.findAll().getFirst();
+        assertThat(first.getUserId()).isEqualTo(user.getId());
+        assertThat(profile.getCurrentSemesterId()).isEqualTo(first.getId());
 
         // then: Access 토큰 안의 사용자 id
         String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
@@ -105,6 +116,7 @@ class AuthControllerTest {
 
         // then
         assertThat(userRepository.count()).isEqualTo(1);
+        assertThat(semesterRepository.count()).isEqualTo(1); // 다시 로그인해도 학기가 또 생기지 않는다
         assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isEqualTo("new@gmail.com");
     }
 

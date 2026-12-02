@@ -11,10 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.baljaguk.ybsy.domain.auth.repository.RefreshTokenRepository;
 import com.baljaguk.ybsy.domain.auth.service.RefreshTokenService;
+import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.entity.Profile;
 import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
+import com.baljaguk.ybsy.domain.user.service.UserService;
 import com.baljaguk.ybsy.global.security.jwt.JwtTokenProvider;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -45,6 +47,8 @@ class MeControllerTest {
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private RefreshTokenService refreshTokenService;
     @Autowired private EntityManager entityManager;
+    @Autowired private UserService userService;
+    @Autowired private SemesterRepository semesterRepository;
     @Autowired private Clock clock;
 
     // ── GET /me ──────────────────────────────────────────
@@ -180,6 +184,25 @@ class MeControllerTest {
         assertThat(userRepository.findById(me.getId())).isEmpty();
         assertThat(profileRepository.findByUserId(me.getId())).isEmpty(); // ON DELETE CASCADE
         assertThat(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(refresh))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("실제 가입 경로로 만든 사용자가 탈퇴하면 학기까지 지워진다 (users → profiles·semesters CASCADE)")
+    void deleteRemovesSemesters() throws Exception {
+        // given: 가입 처리(UserService)로 만들어 첫 학기·현재 학기 지정까지 된 사용자
+        User me = userService.findOrCreateGoogleUser("sub-1", "me@gmail.com", "박승수");
+        Long semesterId = profileOf(me).getCurrentSemesterId();
+        assertThat(semesterId).isNotNull();
+        flushAndClear();
+
+        // when
+        call(delete("/me"), me).andExpect(status().isNoContent());
+        flushAndClear();
+
+        // then: profiles.current_semester_id → semesters 를 서로 가리켜도 같이 지워진다
+        assertThat(userRepository.findById(me.getId())).isEmpty();
+        assertThat(profileRepository.findByUserId(me.getId())).isEmpty();
+        assertThat(semesterRepository.findById(semesterId)).isEmpty();
     }
 
     @Test

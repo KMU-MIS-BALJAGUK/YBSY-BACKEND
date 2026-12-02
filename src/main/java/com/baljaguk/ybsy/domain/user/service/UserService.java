@@ -1,5 +1,6 @@
 package com.baljaguk.ybsy.domain.user.service;
 
+import com.baljaguk.ybsy.domain.semester.service.SemesterService;
 import com.baljaguk.ybsy.domain.user.dto.MeResponse;
 import com.baljaguk.ybsy.domain.user.dto.MeUpdateRequest;
 import com.baljaguk.ybsy.domain.user.entity.Profile;
@@ -21,6 +22,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
+    private final SemesterService semesterService;
     private final Clock clock;
 
     /** GET /me. 사용자 id 는 항상 Access 토큰에서 온 값이다 (남의 id 로 부를 길이 없다). */
@@ -102,9 +104,7 @@ public class UserService {
             throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_USED);
         }
         User user = userRepository.save(User.ofGoogle(googleSub, email));
-        profileRepository.save(Profile.createFor(user, googleName));
-        // TODO(B 와 계약): 첫 학기 생성 — SemesterService.createFirstSemester(user) 가 생기면 여기서 부른다.
-        //  원본 handle_new_user 가 프로필과 함께 첫 학기를 만들었다. (docs/MIGRATION.md 2장 A "Google 로그인")
+        createProfileWithFirstSemester(user, googleName);
         return user;
     }
 
@@ -119,9 +119,21 @@ public class UserService {
     public User findOrCreateDemoUser(String email, String displayName) {
         return userRepository.findByEmail(email).orElseGet(() -> {
             User user = userRepository.save(User.ofDemo(email));
-            profileRepository.save(Profile.createFor(user, displayName));
-            // TODO(B 와 계약): 첫 학기 생성 — Google 가입(signUp)과 같이 연결한다.
+            createProfileWithFirstSemester(user, displayName);
             return user;
         });
+    }
+
+    /**
+     * 가입 처리의 공통 부분: 프로필 + 첫 학기 + "지금 보는 학기" 지정 (원본 handle_new_user + create_first_semester 트리거).
+     *
+     * <p>B 의 {@code SemesterService.createFirstSemester} 는 이 트랜잭션에 참여한다(REQUIRED). 그래서 학기 생성이
+     * 실패하면 users·profiles 생성도 함께 취소되어, "학기 없는 사용자"가 생기지 않는다.
+     * profiles 는 A 테이블이라 현재 학기 지정은 B 가 아니라 여기서 한다 (PR #8 호출 계약).
+     */
+    private void createProfileWithFirstSemester(User user, String displayName) {
+        Profile profile = profileRepository.save(Profile.createFor(user, displayName));
+        Long semesterId = semesterService.createFirstSemester(user.getId());
+        profile.changeCurrentSemester(semesterId); // 변경 감지: 트랜잭션이 끝날 때 UPDATE profiles
     }
 }
