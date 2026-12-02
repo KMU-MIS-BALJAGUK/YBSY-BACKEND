@@ -34,6 +34,8 @@ public class Semester extends BaseTimeEntity {
     /** 원본 기본값: 중간고사 8주차, 기말고사 15주차. */
     public static final int DEFAULT_MIDTERM_WEEK = 8;
     public static final int DEFAULT_FINAL_WEEK = 15;
+    /** 한 학기는 16주 (원본 calc.ts TOTAL_WEEKS, DB chk_semesters_exam_weeks). */
+    public static final int LAST_WEEK = 16;
     /** 원본 기본값: study_style default 'steady'. */
     public static final StudyStyle DEFAULT_STUDY_STYLE = StudyStyle.STEADY;
 
@@ -103,5 +105,38 @@ public class Semester extends BaseTimeEntity {
     /** 개강일을 정했는지. 정하지 않은 학기는 온보딩(설정) 중인 학기다. */
     public boolean hasStartDate() {
         return semesterStart != null;
+    }
+
+    /**
+     * 학기 설정을 한꺼번에 바꾼다 (온보딩·설정 화면, 원본 profiles.update + sync_current_semester).
+     * DTO 검증을 통과했다면 예외가 날 일이 없다. 그래도 원본 CHECK 와 같은 규칙을 여기서 한 번 더 지킨다(팀 규칙).
+     *
+     * @param dailyHours 만들 때 이미 "각 0~24, 합계 1 이상"을 확인한 값
+     * @throws IllegalArgumentException 개강일·공부 성향·요일별 시간이 없거나, 시험 주차가 1~16 밖이거나 중간 ≥ 기말
+     */
+    public void changeSettings(LocalDate semesterStart, int midtermWeek, int finalWeek, StudyStyle studyStyle,
+                               DailyHours dailyHours) {
+        if (semesterStart == null || studyStyle == null || dailyHours == null) {
+            throw new IllegalArgumentException("개강일·공부 성향·요일별 시간은 비울 수 없습니다");
+        }
+        if (!isExamWeek(midtermWeek) || !isExamWeek(finalWeek) || midtermWeek >= finalWeek) {
+            throw new IllegalArgumentException(
+                    "시험 주차는 1~" + LAST_WEEK + " 이고 중간고사가 기말고사보다 앞이어야 합니다: " + midtermWeek + ", " + finalWeek);
+        }
+        this.semesterStart = semesterStart;
+        this.midtermWeek = midtermWeek;
+        this.finalWeek = finalWeek;
+        this.studyStyle = studyStyle;
+        this.monHours = dailyHours.mon();
+        this.tueHours = dailyHours.tue();
+        this.wedHours = dailyHours.wed();
+        this.thuHours = dailyHours.thu();
+        this.friHours = dailyHours.fri();
+        this.satHours = dailyHours.sat();
+        this.sunHours = dailyHours.sun();
+    }
+
+    private static boolean isExamWeek(int week) {
+        return week >= 1 && week <= LAST_WEEK;
     }
 }
