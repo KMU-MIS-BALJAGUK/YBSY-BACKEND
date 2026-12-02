@@ -1,7 +1,12 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
+import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
+import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
+import com.baljaguk.ybsy.global.error.BusinessException;
+import com.baljaguk.ybsy.global.error.ErrorCode;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SemesterService {
 
     private final SemesterRepository semesterRepository;
+    // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
+    private final CurrentSemesterService currentSemesterService;
 
     /**
      * 가입 직후 첫 학기를 만든다 (원본 트리거 create_first_semester, FR-01-6).
@@ -51,5 +58,52 @@ public class SemesterService {
             throw new IllegalStateException("이미 학기가 있는 사용자입니다. 첫 학기는 가입할 때만 만듭니다. userId=" + userId);
         }
         return semesterRepository.save(Semester.empty(userId)).getId();
+    }
+
+    /**
+     * 학기 목록 (GET /semesters). 개강일 순, 설정 중인 학기는 맨 뒤.
+     * 지금 보고 있는 학기에 {@code current = true} 를 붙여, 프론트가 /me 를 따로 부르지 않아도 고른 학기를 표시할 수 있게 한다.
+     */
+    public List<SemesterResponse> getMySemesters(Long userId) {
+        Long currentId = currentSemesterService.get(userId);
+        return semesterRepository.findAllByUserIdInDisplayOrder(userId).stream()
+                .map(semester -> SemesterResponse.of(semester, semester.getId().equals(currentId)))
+                .toList();
+    }
+
+    /**
+     * 학기 전환 (POST /semesters/{id}/switch, 원본 switch_semester).
+     *
+     * <ol>
+     *   <li>고른 학기가 내 것이 아니거나 없으면 404 {@code SEMESTER_NOT_FOUND} (원본 P0041). 존재 여부를 드러내지 않는다.</li>
+     *   <li>지금 학기를 고른 학기로 바꾼다.</li>
+     *   <li>떠나는 학기가 빈 학기면 지운다. "다음 학기 시작"을 눌렀다가 설정하지 않고 돌아온 경우다.</li>
+     * </ol>
+     * 한 트랜잭션이라 중간에 실패하면 지금 학기도 바뀌지 않는다.
+     */
+    @Transactional
+    public void switchSemester(Long userId, Long targetId) {
+        Semester target = semesterRepository.findByIdAndUserId(targetId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
+
+        Long leavingId = currentSemesterService.get(userId);
+        currentSemesterService.change(userId, target.getId());
+
+        if (leavingId != null && !leavingId.equals(target.getId())) {
+            semesterRepository.findByIdAndUserId(leavingId, userId)
+                    .filter(this::isEmptyDraft)
+                    .ifPresent(semesterRepository::delete);
+        }
+    }
+
+    /**
+     * 지워도 되는 빈 학기인지 (원본: 개강일 없음 + 계획·고른 자격증·기록 없음).
+     *
+     * <p><b>TODO(필수)</b>: 지금은 plans(C)·user_certificates(C)·study_logs(B) 테이블이 아직 없어서 개강일만 본다.
+     * 그 테이블을 만드는 PR 에서 "이 학기에 데이터가 있으면 빈 학기가 아니다" 조건을 반드시 여기에 추가한다.
+     * 빠뜨리면 개강일 없는 학기의 계획·기록이 학기 삭제와 함께 CASCADE 로 조용히 지워진다.
+     */
+    private boolean isEmptyDraft(Semester semester) {
+        return !semester.hasStartDate();
     }
 }
