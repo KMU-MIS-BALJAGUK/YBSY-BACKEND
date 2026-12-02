@@ -17,6 +17,7 @@ import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
 import com.baljaguk.ybsy.global.security.jwt.JwtTokenProvider;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class MeControllerTest {
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private RefreshTokenService refreshTokenService;
     @Autowired private EntityManager entityManager;
+    @Autowired private Clock clock;
 
     // ── GET /me ──────────────────────────────────────────
 
@@ -121,7 +123,9 @@ class MeControllerTest {
     @DisplayName("동의하면 서버 시각이 기록되고, 다시 동의해도 처음 시각이 유지된다")
     void agreePrivacyOnce() throws Exception {
         User me = signUp("sub-1", "me@gmail.com");
-        Instant before = Instant.now();
+        // 서버와 같은 Clock 으로 잰다. Instant.now() 는 0.1µs 까지 재지만 서버 Clock 은 µs 로 자르므로,
+        // 둘이 같은 순간을 읽으면 기록된 시각이 before 보다 작아져 가끔 실패했다 (예: .976202 < .9762027).
+        Instant before = clock.instant();
 
         patchMe(me, """
                 {"privacyAgreed":true}""").andExpect(status().isOk());
