@@ -53,11 +53,12 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
-| 계획 목록 / 하나 | `from('plans').select` | `GET /plans`, `GET /plans/{id}` | 지금 학기만 | ⬜ |
-| 계획 추가 | count 확인 후 insert | `POST /plans` | 학기당 30개, semester_id 자동 | ⬜ |
-| 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
-| 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
-| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
+| 계획 목록 / 하나 | `from('plans').select` | `GET /plans`, `GET /plans/{id}` | 지금 학기만, 본인 소유만 | 목록·단건 구현 |
+| 계획 추가 | count 확인 후 insert | `POST /plans` | 학기당 30개, semester_id 자동 | 단건 구현 |
+| 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 전체 요청을 한 트랜잭션으로 저장, 학기당 30개 제한 | 구현 |
+| 계획 수정 | `from('plans').update.eq(id)` | `PATCH /plans/{id}` | 본인·현재 학기만, 필드 검증 | 구현 |
+| 계획 그만두기 / 다시 시작 | `from('plans').update({stopped_at})` | `POST /plans/{id}/stop`, `POST /plans/{id}/restart` *(API 후보 선택)* | 서버 시각 기록, 재시작 시 비움 | 구현 |
+| 계획 삭제 | `from('plans').delete.eq(id)` | `DELETE /plans/{id}` | 기록 정리 후 삭제, 204 | PlanStudyLogCleaner 계약 호출. StudyLogService 연결 대기 |
 | 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PATCH /me` 처리 중 서버가 일괄) | A·B와 계약 필요 | ⬜ |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 내 것 | ⬜ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
@@ -124,7 +125,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `switch_semester`, `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
-| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService` | C | ⬜ |
+| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService` (`PLAN_LIMIT_EXCEEDED`) | C | 구현 (학기 컨텍스트 어댑터 연결 대기) |
 | `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | ⬜ |
 | `enforce_own_certificate_limit` | 직접 추가 자격증 20개 | `CertificateService` | C | ⬜ |
 | `set_updated_at` | 수정 시각 | `BaseTimeEntity` (JPA Auditing) | 공통 | ✅ |
