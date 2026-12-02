@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
+import com.baljaguk.ybsy.domain.semester.entity.StudyStyle;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.entity.Profile;
 import com.baljaguk.ybsy.domain.user.entity.User;
@@ -41,7 +42,7 @@ class SemesterServiceTest {
     private EntityManager em;
 
     @Test
-    @DisplayName("첫 학기는 설정이 비어 있고 시험 주차만 8·15다")
+    @DisplayName("첫 학기는 개강일·요일별 시간이 비어 있고, 시험 주차는 8·15, 공부 성향은 꾸준형이다")
     void firstSemesterIsEmpty() {
         // given
         User user = userRepository.save(User.ofGoogle("sub-1", "a@example.com"));
@@ -57,7 +58,7 @@ class SemesterServiceTest {
         assertThat(semester.getMidtermWeek()).isEqualTo(8);
         assertThat(semester.getFinalWeek()).isEqualTo(15);
         assertThat(semester.getSemesterStart()).isNull();
-        assertThat(semester.getStudyStyle()).isNull();
+        assertThat(semester.getStudyStyle()).isEqualTo(StudyStyle.STEADY);
         assertThat(semester.getMonHours()).isNull();
         assertThat(semester.getSunHours()).isNull();
     }

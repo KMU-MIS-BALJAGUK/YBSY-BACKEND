@@ -95,7 +95,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 |---|---|---|---|
 | `auth.users` | `users`, `refresh_tokens` | A | 직접 생성. `google_sub` UNIQUE |
 | `profiles` | `profiles` | A | 학기 설정 칸 없음(학기 설정은 `semesters`에만, PR #5 합의). `current_semester_id`는 B 마이그레이션(`V202611292142__create_semesters`)에서 추가, FK `ON DELETE SET NULL` |
-| `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산 |
+| `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산. `study_style`은 원본처럼 NOT NULL 기본값 `STEADY`(JSON은 소문자 `steady`·`normal`·`cram`) |
 | `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
 | `plans` | `plans` | C | CHECK 제약 다수 → DB 제약 + DTO 검증. `study_days[]` → 별도 표현 |
 | `certificates` | `certificates` | C | 공용/개인(`owner_id`) 분리 여부 토론 |

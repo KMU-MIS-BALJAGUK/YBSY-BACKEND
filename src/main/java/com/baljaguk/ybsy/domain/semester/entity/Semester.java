@@ -34,6 +34,8 @@ public class Semester extends BaseTimeEntity {
     /** 원본 기본값: 중간고사 8주차, 기말고사 15주차. */
     public static final int DEFAULT_MIDTERM_WEEK = 8;
     public static final int DEFAULT_FINAL_WEEK = 15;
+    /** 원본 기본값: study_style default 'steady'. */
+    public static final StudyStyle DEFAULT_STUDY_STYLE = StudyStyle.STEADY;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,8 +55,9 @@ public class Semester extends BaseTimeEntity {
     @Column(nullable = false)
     private int finalWeek;
 
+    /** 공부 성향. 원본처럼 비어 있을 수 없고 기본값은 꾸준형(STEADY). */
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(nullable = false, length = 20)
     private StudyStyle studyStyle;
 
     // 요일별로 쓸 수 있는 시간(0~24). null = 아직 입력 안 함. 한 주 합계는 저장하지 않고 계산한다.
@@ -83,10 +86,11 @@ public class Semester extends BaseTimeEntity {
         this.userId = userId;
         this.midtermWeek = DEFAULT_MIDTERM_WEEK;
         this.finalWeek = DEFAULT_FINAL_WEEK;
+        this.studyStyle = DEFAULT_STUDY_STYLE;
     }
 
     /**
-     * 설정이 비어 있는 학기. 개강일·공부 성향·요일별 시간은 null 이고 시험 주차만 기본값(8·15)이다.
+     * 설정이 비어 있는 학기. 개강일·요일별 시간은 null 이고, 시험 주차(8·15)와 공부 성향(꾸준형)은 원본 기본값이다.
      * 가입 직후 첫 학기를 만들 때 쓴다. 나머지는 온보딩에서 채운다.
      */
     public static Semester empty(Long userId) {

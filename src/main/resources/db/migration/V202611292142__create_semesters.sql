@@ -16,8 +16,9 @@ CREATE TABLE semesters (
     -- 중간·기말고사 주차. 대부분의 학교가 8·15주차라 원본 기본값을 그대로 쓴다.
     midterm_week    TINYINT     NOT NULL DEFAULT 8,
     final_week      TINYINT     NOT NULL DEFAULT 15,
-    -- 공부 성향 (StudyStyle enum 이름: STEADY, NORMAL, CRAM). JSON 으로는 소문자(steady·normal·cram)로 주고받는다. 온보딩 전엔 NULL.
-    study_style     VARCHAR(20) NULL,
+    -- 공부 성향 (StudyStyle enum 이름: STEADY, NORMAL, CRAM). JSON 으로는 소문자(steady·normal·cram)로 주고받는다.
+    -- 원본처럼 NOT NULL + 기본값 꾸준형(text not null default 'steady' + CHECK 세 값). 온보딩 전에도 꾸준형으로 계산된다.
+    study_style     VARCHAR(20) NOT NULL DEFAULT 'STEADY',
     -- 요일별로 쓸 수 있는 시간. 원본 daily_hours smallint[7] 을 컬럼 7개로 바꿨다.
     --   MySQL 에는 배열 타입이 없다. JSON 컬럼은 CHECK·타입 검사가 약하고, 별도 테이블은 늘 7행 고정이라 과하다.
     --   요일은 7개로 고정이므로 컬럼으로 두면 요일마다 0~24 CHECK 를 걸 수 있다.
@@ -41,6 +42,8 @@ CREATE TABLE semesters (
         AND final_week BETWEEN 1 AND 16
         AND midterm_week < final_week
     ),
+    -- 공부 성향은 세 값만 (원본 profiles_study_style_check).
+    CONSTRAINT chk_semesters_study_style CHECK (study_style IN ('STEADY', 'NORMAL', 'CRAM')),
     -- 하루는 24시간. NULL(미입력)은 허용.
     CONSTRAINT chk_semesters_daily_hours CHECK (
         (mon_hours IS NULL OR mon_hours BETWEEN 0 AND 24)
