@@ -24,7 +24,7 @@
 
 | 기능 | 원본 | API | 서버 규칙 | 명세 | 상태 |
 |---|---|---|---|---|---|
-| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 (`AuthService`·`UserService`. 첫 학기는 B `SemesterService` 대기) | FR-01-1, FR-01-6 | 🟨 |
+| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 후 현재 학기로 지정 (`AuthService`·`UserService` → B `SemesterService.createFirstSemester`, 한 트랜잭션) | FR-01-1, FR-01-6 | 🟨 |
 | 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급, 폐기된 토큰 재사용 시 그 사용자 토큰 전부 폐기 (`RefreshTokenService.rotate`) | FR-01-3 | 🟨 |
 | 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | 🟨 |
 | 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
@@ -118,8 +118,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 
 | 원본 | 하던 일 | 옮길 위치 | 담당 | 상태 |
 |---|---|---|---|---|
-| `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `AuthService` → `SemesterService.createFirstSemester(userId)` | A·B | 🟨 (B 완료, A 호출 대기) |
-| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 뿐이라 별도 코드 없음 (데모는 `/auth/demo` 예정) | A | 🟨 |
+| `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `UserService.createProfileWithFirstSemester` → `SemesterService.createFirstSemester(userId)` (Google·데모 가입 모두) | A·B | ✅ |
+| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 과 `POST /auth/demo`(local·dev 전용, `@hakgi.test` 만) 뿐이라 별도 코드 없음 | A | 🟨 |
 | `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | 🟨 |
 | `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | 🟨 |
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
@@ -37,6 +38,7 @@ class DemoAuthControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
     @Autowired private ProfileRepository profileRepository;
+    @Autowired private SemesterRepository semesterRepository;
     @Autowired private JwtTokenProvider jwtTokenProvider;
 
     @Test
@@ -54,6 +56,8 @@ class DemoAuthControllerTest {
         assertThat(user.isDemo()).isTrue();
         assertThat(user.getGoogleSub()).isNull();
         assertThat(profileRepository.findByUserId(user.getId()).orElseThrow().getDisplayName()).isEqualTo("김예보");
+        assertThat(profileRepository.findByUserId(user.getId()).orElseThrow().getCurrentSemesterId()).isNotNull();
+        assertThat(semesterRepository.existsByUserId(user.getId())).isTrue();
 
         // then: 토큰은 이 사용자 것이고 Refresh 쿠키도 온다
         String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
@@ -71,6 +75,7 @@ class DemoAuthControllerTest {
                 {"email":"demo1@hakgi.test","displayName":"다른이름"}""").andExpect(status().isOk());
 
         assertThat(userRepository.count()).isEqualTo(1);
+        assertThat(semesterRepository.count()).isEqualTo(1);
         User user = userRepository.findByEmail("demo1@hakgi.test").orElseThrow();
         assertThat(profileRepository.findByUserId(user.getId()).orElseThrow().getDisplayName()).isEqualTo("김예보");
     }
