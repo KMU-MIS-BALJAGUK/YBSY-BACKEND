@@ -99,4 +99,9 @@ public class Semester extends BaseTimeEntity {
         }
         return new Semester(userId);
     }
+
+    /** 개강일을 정했는지. 정하지 않은 학기는 온보딩(설정) 중인 학기다. */
+    public boolean hasStartDate() {
+        return semesterStart != null;
+    }
 }
