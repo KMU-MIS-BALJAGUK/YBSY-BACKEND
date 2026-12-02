@@ -53,8 +53,8 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
-| 계획 목록 / 하나 | `from('plans').select` | `GET /plans`, `GET /plans/{id}` | 지금 학기만 | ⬜ |
-| 계획 추가 | count 확인 후 insert | `POST /plans` | 학기당 30개, semester_id 자동 | ⬜ |
+| 계획 목록 / 하나 | `from('plans').select` | `GET /plans`, `GET /plans/{id}` | 지금 학기만 | Controller/Service 구현, 컨텍스트 어댑터 연결 대기. 단건 조회 미구현 |
+| 계획 추가 | count 확인 후 insert | `POST /plans` | 학기당 30개, semester_id 자동 | Controller/Service 구현, 컨텍스트 어댑터 연결 대기 (생성용 학기 행 잠금 필요) |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
@@ -124,7 +124,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `switch_semester`, `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
-| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService` | C | ⬜ |
+| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService` (`PLAN_LIMIT_EXCEEDED`) | C | 구현 (요청 컨텍스트 어댑터 연결 대기) |
 | `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | ⬜ |
 | `enforce_own_certificate_limit` | 직접 추가 자격증 20개 | `CertificateService` | C | ⬜ |
 | `set_updated_at` | 수정 시각 | `BaseTimeEntity` (JPA Auditing) | 공통 | ✅ |
