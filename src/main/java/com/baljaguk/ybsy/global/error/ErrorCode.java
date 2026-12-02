@@ -31,7 +31,10 @@ public enum ErrorCode {
     AUTH_REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
 
     // 사용자 · 프로필 (A)
-    USER_DEMO_ACCOUNT_CANNOT_DELETE(HttpStatus.FORBIDDEN, "데모 계정은 탈퇴할 수 없습니다. 설정의 데이터 초기화를 이용해 주세요."); // 원본 P0040
+    USER_DEMO_ACCOUNT_CANNOT_DELETE(HttpStatus.FORBIDDEN, "데모 계정은 탈퇴할 수 없습니다. 설정의 데이터 초기화를 이용해 주세요."), // 원본 P0040
+
+    // 학기 (B)
+    SEMESTER_NOT_FOUND(HttpStatus.NOT_FOUND, "학기를 찾을 수 없습니다."); // 원본 P0041. 남의 학기도 존재를 드러내지 않으려고 404
 
     private final HttpStatus status;
     private final String message;
