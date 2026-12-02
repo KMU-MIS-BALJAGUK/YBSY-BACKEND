@@ -16,7 +16,7 @@ CREATE TABLE semesters (
     -- 중간·기말고사 주차. 대부분의 학교가 8·15주차라 원본 기본값을 그대로 쓴다.
     midterm_week    TINYINT     NOT NULL DEFAULT 8,
     final_week      TINYINT     NOT NULL DEFAULT 15,
-    -- 공부 성향 (StudyStyle enum 이름: STEADY, SOMEWHAT_CRAM, CRAM). 온보딩 전엔 NULL.
+    -- 공부 성향 (StudyStyle enum 이름: STEADY, NORMAL, CRAM). JSON 으로는 소문자(steady·normal·cram)로 주고받는다. 온보딩 전엔 NULL.
     study_style     VARCHAR(20) NULL,
     -- 요일별로 쓸 수 있는 시간. 원본 daily_hours smallint[7] 을 컬럼 7개로 바꿨다.
     --   MySQL 에는 배열 타입이 없다. JSON 컬럼은 CHECK·타입 검사가 약하고, 별도 테이블은 늘 7행 고정이라 과하다.
