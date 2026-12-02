@@ -1,21 +1,80 @@
 package com.baljaguk.ybsy.domain.user.service;
 
+import com.baljaguk.ybsy.domain.user.dto.MeResponse;
+import com.baljaguk.ybsy.domain.user.dto.MeUpdateRequest;
 import com.baljaguk.ybsy.domain.user.entity.Profile;
 import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
 import com.baljaguk.ybsy.global.error.BusinessException;
 import com.baljaguk.ybsy.global.error.ErrorCode;
+import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
+    private final Clock clock;
+
+    /** GET /me. 사용자 id 는 항상 Access 토큰에서 온 값이다 (남의 id 로 부를 길이 없다). */
+    @Transactional(readOnly = true)
+    public MeResponse getMe(Long userId) {
+        User user = findUser(userId);
+        return MeResponse.of(user, findProfile(userId));
+    }
+
+    /**
+     * PATCH /me (FR-02, FR-09-1). 보낸 칸만 바꾼다.
+     * 동의 시각은 화면이 보낸 시각이 아니라 서버 시각으로, 처음 한 번만 기록한다 (원본 stamp_privacy_agreed_at 트리거).
+     */
+    @Transactional
+    public MeResponse updateMe(Long userId, MeUpdateRequest request) {
+        User user = findUser(userId);
+        Profile profile = findProfile(userId);
+
+        if (request.displayName() != null) {
+            profile.changeDisplayName(request.displayName());
+        }
+        if (Boolean.TRUE.equals(request.privacyAgreed())) {
+            profile.agreePrivacy(clock.instant());
+        }
+        // TODO(B 와 계약): 학기 설정(개강일·주당 시간 등) 변경은 SemesterService 에 위임한다 (FR-02-3~5).
+        return MeResponse.of(user, profile);
+    }
+
+    /**
+     * DELETE /me 회원 탈퇴 (FR-09-2, 원본 delete_my_account).
+     * users 행 하나만 지우면 profiles·refresh_tokens 와 앞으로 생길 사용자 데이터가 DB 의 ON DELETE CASCADE 로 함께 지워진다.
+     * 데모 계정은 시연용이라 막는다.
+     */
+    @Transactional
+    public void deleteMe(Long userId) {
+        User user = findUser(userId);
+        if (user.isDemo()) {
+            throw new BusinessException(ErrorCode.USER_DEMO_ACCOUNT_CANNOT_DELETE);
+        }
+        userRepository.delete(user);
+        log.info("회원 탈퇴: userId={}", userId); // 이메일 등 개인정보는 남기지 않는다
+    }
+
+    /**
+     * 토큰은 맞는데 사용자가 없다 = 탈퇴 직후 아직 만료 전인 Access 토큰. 401 이 아니라 404 로 응답한다.
+     * (토큰 자체는 정상이라 재발급을 시도하게 하는 401 보다, "그런 사용자 없음"이 맞다. 재발급도 Refresh 토큰이 지워져 실패한다.)
+     */
+    private User findUser(Long userId) {
+        return userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    private Profile findProfile(Long userId) {
+        return profileRepository.findByUserId(userId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
 
     /**
      * Google 로그인한 사람을 찾고, 처음이면 가입시킨다.
@@ -47,5 +106,22 @@ public class UserService {
         // TODO(B 와 계약): 첫 학기 생성 — SemesterService.createFirstSemester(user) 가 생기면 여기서 부른다.
         //  원본 handle_new_user 가 프로필과 함께 첫 학기를 만들었다. (docs/MIGRATION.md 2장 A "Google 로그인")
         return user;
+    }
+
+    /**
+     * 데모 로그인 (local·dev 전용, FR-01-7). 데모 이메일(@hakgi.test)로 찾고, 없으면 만든다.
+     * Google 가입과 똑같이 users·profiles 를 한 트랜잭션에서 만든다.
+     *
+     * @param displayName 처음 만들 때만 쓰는 표시 이름. 이미 있는 계정이면 무시한다.
+     * @throws IllegalArgumentException 데모 도메인이 아닌 이메일 (DTO 검증을 통과했다면 일어나지 않는다)
+     */
+    @Transactional
+    public User findOrCreateDemoUser(String email, String displayName) {
+        return userRepository.findByEmail(email).orElseGet(() -> {
+            User user = userRepository.save(User.ofDemo(email));
+            profileRepository.save(Profile.createFor(user, displayName));
+            // TODO(B 와 계약): 첫 학기 생성 — Google 가입(signUp)과 같이 연결한다.
+            return user;
+        });
     }
 }

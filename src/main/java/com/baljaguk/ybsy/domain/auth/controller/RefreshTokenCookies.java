@@ -33,6 +33,11 @@ public class RefreshTokenCookies {
         return base(token.value()).maxAge(maxAge).build();
     }
 
+    /** 로그아웃: 같은 이름·경로로 Max-Age=0 을 보내면 브라우저가 쿠키를 지운다. */
+    public ResponseCookie expire() {
+        return base("").maxAge(Duration.ZERO).build();
+    }
+
     private ResponseCookie.ResponseCookieBuilder base(String value) {
         return ResponseCookie.from(NAME, value)
                 .httpOnly(true)

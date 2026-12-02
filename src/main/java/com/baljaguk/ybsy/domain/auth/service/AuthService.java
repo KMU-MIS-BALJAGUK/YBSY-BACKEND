@@ -5,6 +5,7 @@ import com.baljaguk.ybsy.domain.auth.google.GoogleProperties;
 import com.baljaguk.ybsy.domain.auth.google.GoogleTokenClient;
 import com.baljaguk.ybsy.domain.auth.google.GoogleUser;
 import com.baljaguk.ybsy.domain.auth.service.RefreshTokenService.IssuedRefreshToken;
+import com.baljaguk.ybsy.domain.auth.service.RefreshTokenService.Rotated;
 import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.service.UserService;
 import com.baljaguk.ybsy.global.error.BusinessException;
@@ -42,6 +43,26 @@ public class AuthService {
 
         User user = userService.findOrCreateGoogleUser(googleUser.sub(), googleUser.email(), googleUser.name());
         return issueTokens(user);
+    }
+
+    /** 토큰 재발급 (FR-01-3). Refresh 토큰을 교체하고 새 Access 토큰을 준다. */
+    public LoginResult refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
+        Rotated rotated = refreshTokenService.rotate(refreshToken);
+        return new LoginResult(jwtTokenProvider.issue(rotated.userId()), rotated.next());
+    }
+
+    /**
+     * 로그아웃 (FR-01-5). 이 기기의 Refresh 토큰만 지운다.
+     * Access 토큰은 서버에 저장하지 않으므로 지울 수 없다. 남은 시간(최대 30분)이 지나면 저절로 만료되고,
+     * 프론트는 로그아웃할 때 갖고 있던 Access 토큰을 버린다.
+     */
+    public void logout(String refreshToken) {
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokenService.delete(refreshToken);
+        }
     }
 
     private LoginResult issueTokens(User user) {
