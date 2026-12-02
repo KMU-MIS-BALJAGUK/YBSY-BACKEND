@@ -27,7 +27,8 @@ public enum ErrorCode {
     AUTH_GOOGLE_FAILED(HttpStatus.UNAUTHORIZED, "Google 로그인에 실패했습니다. 다시 시도해 주세요."),
     AUTH_GOOGLE_EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "이메일 인증이 끝난 Google 계정만 사용할 수 있습니다."),
     AUTH_EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "이미 다른 계정에서 사용 중인 이메일입니다."),
-    AUTH_GOOGLE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "Google 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    AUTH_GOOGLE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "Google 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    AUTH_REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 
     private final HttpStatus status;
     private final String message;
