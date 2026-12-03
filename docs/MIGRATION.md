@@ -30,7 +30,7 @@
 | 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
 | 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | 🟨 |
 | 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe` | | 🟨 |
-| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 학기 설정은 B(`SemesterService`)에 위임, 동의 시각은 처음 한 번만 서버 시각으로 기록 (`UserService.updateMe`. 이름·동의 완료, 학기 설정은 B 대기) | FR-02-3~5, FR-09-1 | 🟨 |
+| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 이름·동의만 (`UserService.updateMe`). 동의 시각은 처음 한 번만 서버 시각으로 기록. 학기 설정은 B `PUT /semesters/current` 로 분리 (#18) | FR-02-3~5, FR-09-1 | 🟨 |
 | 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | 🟨 |
 
 ### B. 학기 · 내 유형 · 기록 · AI
@@ -38,6 +38,7 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
+| 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 필수, 요일별 0~24·합계 1 이상, 시험 주차 1~16·중간 < 기말 (DTO + `Semester.changeSettings` + DB CHECK `chk_semesters_daily_hours_total`) (`SemesterService.updateCurrentSettings`) | 🟨 |
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). ⚠️ 빈 학기 판단은 지금 개강일만 봄: plans·user_certificates·study_logs 를 만드는 PR 에서 `SemesterService.isEmptyDraft` 에 "데이터 없음" 조건 필수 추가 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
@@ -59,7 +60,7 @@
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
-| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PATCH /me` 처리 중 서버가 일괄) | A·B와 계약 필요 | ⬜ |
+| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | B·C 계약 필요 (`SemesterService.updateCurrentSettings` TODO) | ⬜ |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 내 것 | ⬜ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
 | 직접 추가 | insert 두 번 | `POST /certificates/custom` | 20개 제한, **한 트랜잭션** | ⬜ |
@@ -123,7 +124,9 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | 🟨 |
 | `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | 🟨 |
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
-| `sync_current_semester`, `current_semester_id`, `fill_semester_id` | 학기 설정 동기화·현재 학기 자동 채움 | `SemesterService` | B | ⬜ |
+| `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
+| `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
+| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | 각 Service 에서 `CurrentSemesterService.get` (plans·user_certificates·study_logs 테이블 PR 에서) | B·C | ⬜ |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
 | `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |

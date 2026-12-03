@@ -1,6 +1,7 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
+import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
@@ -94,6 +95,30 @@ public class SemesterService {
                     .filter(this::isEmptyDraft)
                     .ifPresent(semesterRepository::delete);
         }
+    }
+
+    /**
+     * 지금 학기 설정 수정 (PUT /semesters/current, 원본 profiles.update + sync_current_semester 트리거).
+     * 원본은 profiles 에 설정을 두고 트리거로 학기 행에 복사했지만, 이 서버는 설정을 semesters 에만 둬서 바로 저장한다.
+     *
+     * <p>TODO(C 와 계약): 개강일이 바뀌면 이 학기 계획들의 주차를 다시 계산해야 한다 (원본은 화면이 계획마다 update).
+     * plans 테이블이 생기면 PlanService 에 메서드를 요청해 같은 트랜잭션에서 부른다 (docs/MIGRATION.md "개강일 변경 시 주차 재계산").
+     *
+     * @return 바뀐 지금 학기 ({@code current = true})
+     * @throws BusinessException SEMESTER_NOT_FOUND 지금 학기가 없음 (가입 처리 중이거나 데이터가 어긋난 경우)
+     */
+    @Transactional
+    public SemesterResponse updateCurrentSettings(Long userId, SemesterSettingsRequest request) {
+        Long currentId = currentSemesterService.get(userId);
+        if (currentId == null) {
+            throw new BusinessException(ErrorCode.SEMESTER_NOT_FOUND);
+        }
+        Semester current = semesterRepository.findByIdAndUserId(currentId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
+
+        current.changeSettings(request.semesterStart(), request.midtermWeek(), request.finalWeek(),
+                request.studyStyle(), request.dailyHours()); // 변경 감지: 트랜잭션이 끝날 때 UPDATE semesters
+        return SemesterResponse.of(current, true);
     }
 
     /**

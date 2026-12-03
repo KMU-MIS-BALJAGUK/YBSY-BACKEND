@@ -1,21 +1,25 @@
 package com.baljaguk.ybsy.domain.semester.controller;
 
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
+import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.service.SemesterService;
 import com.baljaguk.ybsy.global.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "학기", description = "학기 목록 · 학기 전환")
+@Tag(name = "학기", description = "학기 목록 · 학기 설정 · 학기 전환")
 @RestController
 @RequestMapping("/semesters")
 @RequiredArgsConstructor
@@ -31,6 +35,18 @@ public class SemesterController {
     @GetMapping
     public List<SemesterResponse> getMySemesters(@Parameter(hidden = true) @CurrentUserId Long userId) {
         return semesterService.getMySemesters(userId);
+    }
+
+    @Operation(
+            summary = "지금 학기 설정 수정",
+            description = """
+                    온보딩·설정 화면의 학기 설정(개강일·요일별 시간·시험 주차·공부 성향)을 한꺼번에 저장한다. 모든 칸이 필수다.
+                    규칙: 요일별 0~24시간·한 주 합계 1시간 이상, 시험 주차 1~16·중간고사 < 기말고사, 공부 성향 steady·normal·cram.
+                    응답은 바뀐 지금 학기다.""")
+    @PutMapping("/current")
+    public SemesterResponse updateCurrentSettings(@Parameter(hidden = true) @CurrentUserId Long userId,
+                                                  @Valid @RequestBody SemesterSettingsRequest request) {
+        return semesterService.updateCurrentSettings(userId, request);
     }
 
     @Operation(
