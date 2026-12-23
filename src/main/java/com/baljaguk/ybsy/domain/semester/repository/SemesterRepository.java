@@ -1,13 +1,19 @@
 package com.baljaguk.ybsy.domain.semester.repository;
 
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SemesterRepository extends JpaRepository<Semester, Long> {
+
+    /** 계획 등록과 학기 전환에서 같은 학기의 개수 검사와 빈 학기 삭제를 직렬화한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Semester> findLockedByIdAndUserId(Long id, Long userId);
 
     /** 첫 학기 생성: 이 사용자에게 학기가 하나라도 있는지. 있으면 첫 로그인이 아니다. */
     boolean existsByUserId(Long userId);

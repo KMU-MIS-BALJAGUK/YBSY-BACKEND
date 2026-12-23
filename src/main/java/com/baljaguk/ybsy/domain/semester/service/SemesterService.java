@@ -1,5 +1,6 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
+import com.baljaguk.ybsy.domain.plan.service.PlanQueryService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
@@ -10,6 +11,7 @@ import com.baljaguk.ybsy.global.error.ErrorCode;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SemesterService {
 
     private final SemesterRepository semesterRepository;
+    private final PlanQueryService planQueryService;
     // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
     private final CurrentSemesterService currentSemesterService;
 
@@ -82,16 +85,16 @@ public class SemesterService {
      * </ol>
      * 한 트랜잭션이라 중간에 실패하면 지금 학기도 바뀌지 않는다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void switchSemester(Long userId, Long targetId) {
+        Long leavingId = currentSemesterService.getForUpdate(userId);
         Semester target = semesterRepository.findByIdAndUserId(targetId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
 
-        Long leavingId = currentSemesterService.get(userId);
         currentSemesterService.change(userId, target.getId());
 
         if (leavingId != null && !leavingId.equals(target.getId())) {
-            semesterRepository.findByIdAndUserId(leavingId, userId)
+            semesterRepository.findLockedByIdAndUserId(leavingId, userId)
                     .filter(this::isEmptyDraft)
                     .ifPresent(semesterRepository::delete);
         }
@@ -109,26 +112,34 @@ public class SemesterService {
      */
     @Transactional
     public SemesterResponse updateCurrentSettings(Long userId, SemesterSettingsRequest request) {
-        Long currentId = currentSemesterService.get(userId);
-        if (currentId == null) {
-            throw new BusinessException(ErrorCode.SEMESTER_NOT_FOUND);
-        }
-        Semester current = semesterRepository.findByIdAndUserId(currentId, userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
+        Semester current = findCurrent(userId, false);
 
         current.changeSettings(request.semesterStart(), request.midtermWeek(), request.finalWeek(),
                 request.studyStyle(), request.dailyHours()); // 변경 감지: 트랜잭션이 끝날 때 UPDATE semesters
         return SemesterResponse.of(current, true);
     }
 
-    /**
-     * 지워도 되는 빈 학기인지 (원본: 개강일 없음 + 계획·고른 자격증·기록 없음).
-     *
-     * <p><b>TODO(필수)</b>: 지금은 plans(C)·user_certificates(C)·study_logs(B) 테이블이 아직 없어서 개강일만 본다.
-     * 그 테이블을 만드는 PR 에서 "이 학기에 데이터가 있으면 빈 학기가 아니다" 조건을 반드시 여기에 추가한다.
-     * 빠뜨리면 개강일 없는 학기의 계획·기록이 학기 삭제와 함께 CASCADE 로 조용히 지워진다.
-     */
+    /** 계획 목록은 현재 학기가 본인 소유인지 확인한 후 조회한다. */
+    public SemesterResponse currentForPlans(Long userId) {
+        return SemesterResponse.of(findCurrent(userId, false), true);
+    }
+
+    /** 계획 등록 트랜잭션이 끝날 때까지 해당 학기 행을 잠근다. */
+    @Transactional
+    public SemesterResponse lockCurrentForPlans(Long userId) {
+        return SemesterResponse.of(findCurrent(userId, true), true);
+    }
+
+    private Semester findCurrent(Long userId, boolean lock) {
+        Long id = lock ? currentSemesterService.getForUpdate(userId) : currentSemesterService.get(userId);
+        if (id == null) throw new BusinessException(ErrorCode.SEMESTER_NOT_FOUND);
+        return (lock ? semesterRepository.findLockedByIdAndUserId(id, userId)
+                     : semesterRepository.findByIdAndUserId(id, userId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
+    }
+
+    // TODO: user_certificates와 study_logs가 생기면 각 데이터가 없는지도 확인한다.
     private boolean isEmptyDraft(Semester semester) {
-        return !semester.hasStartDate();
+        return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId());
     }
 }
