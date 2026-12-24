@@ -220,7 +220,8 @@ queryClient.clear(); // 1차와 같이: 다른 계정 데이터가 화면에 남
   "email": "me@gmail.com",
   "displayName": "박승수",
   "privacyAgreedAt": null,
-  "demo": false
+  "demo": false,
+  "onboardingCompleted": false
 }
 ```
 
@@ -246,10 +247,15 @@ await api("/me", {
 
 모든 데이터를 바로 지운다. 데모 계정은 `403 USER_DEMO_ACCOUNT_CANNOT_DELETE`. 성공하면 프론트는 5장 로그아웃 뒤처리(토큰 버리기, 캐시 비우기)를 한다.
 
-### 🟡 온보딩 판단
+### 온보딩 판단과 저장
 
-1차는 `profiles` 하나로 판단했다: `available_hours`·`semester_start`·`privacy_agreed_at` 중 하나라도 `null` 이면 온보딩.
-이제 **학기 설정은 학기 API(B 담당)로 옮겨질 예정**이다. 그래서 온보딩 판단은 `GET /me` 의 `privacyAgreedAt` + 학기 API 의 학기 설정을 같이 봐야 한다. 온보딩 저장도 `PATCH /me`(동의)와 학기 API(설정) 두 번이 된다. 학기 API 모양은 B 와 정해지면 여기에 추가한다.
+**`GET /me` 의 `onboardingCompleted` 하나만 보면 된다.** `false` 면 `/onboarding` 으로 보낸다.
+서버가 1차의 `isOnboardingDone` 과 같은 규칙으로 정한다: 개인정보 동의 + 지금 학기의 개강일 + 요일별 시간. 새 학기로 바꾸면 다시 `false` 가 될 수 있다.
+
+온보딩 저장은 두 번 부른다. 하나만 성공해도 `onboardingCompleted` 가 `false` 로 남아 온보딩으로 돌아오므로, 다시 저장하면 된다.
+
+1. `PUT /semesters/current` : 학기 설정 (개강일, 시험 주차, 공부 성향, `monHours`~`sunHours`)
+2. `PATCH /me` : `{ "privacyAgreed": true }`. 응답의 `onboardingCompleted` 가 `true` 면 끝
 
 ---
 
@@ -310,5 +316,5 @@ Refresh 쿠키는 브라우저가 "같은 사이트"로 볼 때만 문제없이 
 | 1 | Access 토큰 보관 위치 | 메모리 + 앱 시작 시 `/auth/refresh` | 3장 |
 | 2 | 재발급 중복 막기 | 4장 예시(`refreshing` 변수 + `navigator.locks`) | 4장 |
 | 3 | 운영 배포 도메인 구성 | Vercel rewrites 또는 같은 도메인 | 9장 |
-| 4 | 온보딩 저장·판단 (학기 설정 위치) | B 학기 API 와 함께 결정 | 6장 |
+| 4 | 온보딩 저장 방식 | `PUT /semesters/current` + `PATCH /me` 두 번, 판단은 `onboardingCompleted` | 6장 |
 | 5 | 데모 로그인 호출 방식 | `POST /auth/demo` (local·dev 전용, 다음 PR) | — |
