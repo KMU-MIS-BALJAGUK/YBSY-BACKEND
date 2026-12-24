@@ -24,14 +24,14 @@
 
 | 기능 | 원본 | API | 서버 규칙 | 명세 | 상태 |
 |---|---|---|---|---|---|
-| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 후 현재 학기로 지정 (`AuthService`·`UserService` → B `SemesterService.createFirstSemester`, 한 트랜잭션) | FR-01-1, FR-01-6 | 🟨 |
-| 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급, 폐기된 토큰 재사용 시 그 사용자 토큰 전부 폐기 (`RefreshTokenService.rotate`) | FR-01-3 | 🟨 |
-| 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | 🟨 |
-| 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
-| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | 🟨 |
-| 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe`. 온보딩 완료 여부(`onboardingCompleted`, 원본 `isOnboardingDone`) 포함 | | 🟨 |
-| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 이름·동의만 (`UserService.updateMe`). 동의 시각은 처음 한 번만 서버 시각으로 기록. 학기 설정은 B `PUT /semesters/current` 로 분리 (#18) | FR-02-3~5, FR-09-1 | 🟨 |
-| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | 🟨 |
+| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 후 현재 학기로 지정 (`AuthService`·`UserService` → B `SemesterService.createFirstSemester`, 한 트랜잭션) | FR-01-1, FR-01-6 | ✅ |
+| 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급, 폐기된 토큰 재사용 시 그 사용자 토큰 전부 폐기 (`RefreshTokenService.rotate`) | FR-01-3 | ✅ |
+| 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | ✅ |
+| 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | ✅ |
+| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | ✅ |
+| 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe`. 온보딩 완료 여부(`onboardingCompleted`, 원본 `isOnboardingDone`) 포함 | | ✅ |
+| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 이름·동의만 (`UserService.updateMe`). 동의 시각은 처음 한 번만 서버 시각으로 기록. 학기 설정은 B `PUT /semesters/current` 로 분리 (#18) | FR-02-3~5, FR-09-1 | ✅ |
+| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | ✅ |
 
 ### B. 학기 · 내 유형 · 기록 · AI
 
@@ -120,9 +120,9 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | 원본 | 하던 일 | 옮길 위치 | 담당 | 상태 |
 |---|---|---|---|---|
 | `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `UserService.createProfileWithFirstSemester` → `SemesterService.createFirstSemester(userId)` (Google·데모 가입 모두) | A·B | ✅ |
-| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 과 `POST /auth/demo`(local·dev 전용, `@hakgi.test` 만) 뿐이라 별도 코드 없음 | A | 🟨 |
-| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | 🟨 |
-| `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | 🟨 |
+| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 과 `POST /auth/demo`(local·dev 전용, `@hakgi.test` 만) 뿐이라 별도 코드 없음 | A | ✅ |
+| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | ✅ |
+| `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | ✅ |
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
