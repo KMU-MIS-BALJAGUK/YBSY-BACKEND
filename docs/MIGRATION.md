@@ -147,8 +147,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 인증된 사용자만 호출한다. 사용자와 학기 ID는 서버가 선택한다. `SemesterService.currentForPlans`와 `lockCurrentForPlans`는 소유한 현재 학기를 반환하며 없으면 404 `SEMESTER_NOT_FOUND`다.
 - `GET /plans`는 목록이 없으면 200과 빈 배열을 반환한다. `POST /plans`는 생성한 계획 한 건을 201로 반환한다.
 - 제목은 앞뒤 공백을 제거한 1~30자다. 같은 사용자·학기에서 중복되면 409 `PLAN_TITLE_DUPLICATED`다. 주당 시간은 0.5~60시간을 0.5 단위로 받는다. 학점·주차·요일은 JSON 정수만 허용하며 소수나 문자열은 400 `INVALID_INPUT`으로 거절한다.
-- `type`은 CLASS, ACTIVITY, PROJECT 중 하나다. `priority`는 HIGH, NORMAL, LOW 중 하나며 선택 항목 `loadLevel`도 같은 값을 쓴다. `studyDays`는 월=1~일=7의 중복 없는 배열이다.
-- 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=MIDTERM` 또는 `FINAL`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
+- `type`은 class, activity, project 중 하나다. `priority`는 high, normal, low 중 하나다. `loadLevel`은 low, normal, high, custom이며 생략 또는 null이면 normal이다. `studyDays`는 월=0~일=6의 중복 없는 배열이다.
+- 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
 - `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍만 받는다. 날짜는 개강일부터 7일씩 16주 안에서 계산하며 원래 날짜를 보존한다. 개강일 없는 날짜 입력이나 역순은 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
 - 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다. 개강일 변경 시 기존 날짜 기반 계획의 일괄 재계산은 별도 연동한다.

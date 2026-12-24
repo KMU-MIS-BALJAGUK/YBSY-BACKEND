@@ -35,6 +35,7 @@ public class Plan extends BaseTimeEntity {
     private PlanType type;
     private Integer credits;
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private PlanLoadLevel loadLevel;
     @Embedded
     private PlanPeriod period;
@@ -75,22 +76,22 @@ public class Plan extends BaseTimeEntity {
         plan.title = title.strip();
         plan.type = type;
         plan.credits = credits;
-        plan.loadLevel = loadLevel;
+        plan.loadLevel = loadLevel == null ? PlanLoadLevel.NORMAL : loadLevel;
         plan.period = period;
         plan.hoursPerWeek = hours;
         plan.priority = priority;
         plan.noExam = noExam;
         plan.examOnly = examOnly;
         for (Integer day : days) {
-            if (day == null || day < 1 || day > 7 || (plan.dayMask & (1 << (day - 1))) != 0) {
+            if (day == null || day < 0 || day > 6 || (plan.dayMask & (1 << day)) != 0) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
-            plan.dayMask |= 1 << (day - 1);
+            plan.dayMask |= 1 << day;
         }
         return plan;
     }
 
     public List<Integer> studyDays() {
-        return IntStream.rangeClosed(1, 7).filter(day -> (dayMask & (1 << (day - 1))) != 0).boxed().toList();
+        return IntStream.rangeClosed(0, 6).filter(day -> (dayMask & (1 << day)) != 0).boxed().toList();
     }
 }

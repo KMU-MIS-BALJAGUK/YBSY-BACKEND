@@ -37,11 +37,12 @@ public record PlanCreateRequest(
         Boolean noExam,
         ExamOnly examOnly,
         @JsonDeserialize(contentUsing = PlanIntegerDeserializer.class)
-        @Size(max = 7) List<@NotNull @Min(1) @Max(7) Integer> studyDays) {
+        @Size(max = 7) List<@NotNull @Min(0) @Max(6) Integer> studyDays) {
 
     public PlanCreateRequest {
         if (title != null) title = title.strip();
         noExam = Boolean.TRUE.equals(noExam);
+        if (loadLevel == null) loadLevel = PlanLoadLevel.NORMAL;
         if (studyDays == null) studyDays = List.of();
     }
 

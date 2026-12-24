@@ -6,7 +6,7 @@ CREATE TABLE plans (
     title VARCHAR(30) NOT NULL,
     type VARCHAR(16) NOT NULL,
     credits INT,
-    load_level VARCHAR(16),
+    load_level VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
     start_week INT NOT NULL,
     end_week INT NOT NULL,
     start_date DATE,
@@ -26,7 +26,7 @@ CREATE TABLE plans (
     CONSTRAINT ck_plans_title CHECK (CHAR_LENGTH(TRIM(title)) BETWEEN 1 AND 30),
     CONSTRAINT ck_plans_type CHECK (type IN ('CLASS','ACTIVITY','PROJECT')),
     CONSTRAINT ck_plans_priority CHECK (priority IN ('HIGH','NORMAL','LOW')),
-    CONSTRAINT ck_plans_load CHECK (load_level IN ('LOW','NORMAL','HIGH')),
+    CONSTRAINT ck_plans_load CHECK (load_level IN ('LOW','NORMAL','HIGH','CUSTOM')),
     CONSTRAINT ck_plans_weeks CHECK (start_week >= 1 AND end_week <= 16 AND start_week <= end_week),
     CONSTRAINT ck_plans_dates CHECK ((start_date IS NULL AND end_date IS NULL) OR
         (start_date IS NOT NULL AND end_date IS NOT NULL AND start_date <= end_date)),

@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class PlanControllerTest {
     private static final String BODY = """
-            {"title":"수학","type":"CLASS","credits":3,"startWeek":1,"endWeek":16,
-             "hoursPerWeek":3.5,"priority":"HIGH","studyDays":[7,1],"examOnly":"FINAL"}
+            {"title":"수학","type":"class","credits":3,"startWeek":1,"endWeek":16,
+             "hoursPerWeek":3.5,"priority":"high","studyDays":[6,0],"examOnly":"final"}
             """;
 
     @Autowired private MockMvc mvc;
@@ -84,9 +84,9 @@ class PlanControllerTest {
         assertThat(plans.countByUserIdAndSemesterId(userId, semesterId)).isOne();
         mvc.perform(get("/plans").header("Authorization", auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].title").value("수학"))
-                .andExpect(jsonPath("$[0].studyDays[0]").value(1))
-                .andExpect(jsonPath("$[0].studyDays[1]").value(7))
-                .andExpect(jsonPath("$[0].examOnly").value("FINAL"));
+                .andExpect(jsonPath("$[0].studyDays[0]").value(0))
+                .andExpect(jsonPath("$[0].studyDays[1]").value(6))
+                .andExpect(jsonPath("$[0].examOnly").value("final"));
     }
 
     @Test
@@ -97,8 +97,8 @@ class PlanControllerTest {
                 .setParameter("id", semesterId).executeUpdate();
         em.clear();
         create("""
-                {"title":"발표","type":"PROJECT","startDate":"2026-03-08","endDate":"2026-03-09",
-                 "hoursPerWeek":0.5,"priority":"NORMAL"}
+                {"title":"발표","type":"project","startDate":"2026-03-08","endDate":"2026-03-09",
+                 "hoursPerWeek":0.5,"priority":"normal"}
                 """).andExpect(status().isCreated()).andExpect(jsonPath("$.startWeek").value(1))
                 .andExpect(jsonPath("$.endWeek").value(2)).andExpect(jsonPath("$.endDate").value("2026-03-09"));
     }
@@ -154,7 +154,7 @@ class PlanControllerTest {
     @Test
     @DisplayName("수업 외 유형에 학점과 시험 옵션을 보내면 거절한다")
     void classOption() throws Exception {
-        create(BODY.replace("CLASS", "ACTIVITY")).andExpect(status().isBadRequest())
+        create(BODY.replace("class", "activity")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PLAN_INVALID_CLASS_OPTION"));
     }
 
@@ -178,9 +178,53 @@ class PlanControllerTest {
     @DisplayName("시험 없는 12학점 수업은 주당 60시간까지 등록할 수 있다")
     void noExam() throws Exception {
         create("""
-                {"title":"실습","type":"CLASS","credits":12,"noExam":true,
-                 "hoursPerWeek":60,"priority":"LOW","startWeek":16,"endWeek":16}
+                {"title":"실습","type":"class","credits":12,"noExam":true,
+                 "hoursPerWeek":60,"priority":"low","startWeek":16,"endWeek":16}
                 """).andExpect(status().isCreated()).andExpect(jsonPath("$.noExam").value(true));
+    }
+
+    @Test
+    @DisplayName("소문자 유형과 custom 부담 수준, 월요일과 일요일을 저장하고 그대로 반환한다")
+    void frontendContract() throws Exception {
+        String body = BODY.replace("\"hoursPerWeek\":3.5", "\"loadLevel\":\"custom\",\"hoursPerWeek\":3.5");
+        create(body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("class"))
+                .andExpect(jsonPath("$.priority").value("high"))
+                .andExpect(jsonPath("$.loadLevel").value("custom"))
+                .andExpect(jsonPath("$.examOnly").value("final"))
+                .andExpect(jsonPath("$.studyDays[0]").value(0))
+                .andExpect(jsonPath("$.studyDays[1]").value(6));
+        em.flush();
+        em.clear();
+        mvc.perform(get("/plans").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].loadLevel").value("custom"))
+                .andExpect(jsonPath("$[0].studyDays[0]").value(0))
+                .andExpect(jsonPath("$[0].studyDays[1]").value(6));
+    }
+
+    @Test
+    @DisplayName("부담 수준을 생략하면 normal로 저장한다")
+    void defaultLoad() throws Exception {
+        create(BODY).andExpect(status().isCreated()).andExpect(jsonPath("$.loadLevel").value("normal"));
+        em.flush();
+        em.clear();
+        mvc.perform(get("/plans").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].loadLevel").value("normal"));
+    }
+
+    @Test
+    @DisplayName("부담 수준에 null을 보내면 normal을 사용한다")
+    void nullLoad() throws Exception {
+        create(BODY.replace("{", "{\"loadLevel\":null,"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.loadLevel").value("normal"));
+    }
+
+    @Test
+    @DisplayName("요일 7과 알 수 없는 부담 수준은 거절한다")
+    void invalidDaysAndLoad() throws Exception {
+        create(BODY.replace("[6,0]", "[7]")).andExpect(status().isBadRequest());
+        create(BODY.replace("{", "{\"loadLevel\":\"unknown\",")).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -190,14 +234,14 @@ class PlanControllerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"credits,12.9", "startWeek,1.7", "endWeek,16.9", "studyDays,[7.8]"})
+    @CsvSource({"credits,12.9", "startWeek,1.7", "endWeek,16.9", "studyDays,[6.8]"})
     @DisplayName("학점·주차·요일의 소수점 입력은 정수로 잘라 저장하지 않고 거절한다")
     void rejectFraction(String field, String value) throws Exception {
         String body = """
-                {"title":"수학","type":"CLASS","priority":"HIGH","hoursPerWeek":3.5,
+                {"title":"수학","type":"class","priority":"high","hoursPerWeek":3.5,
                  "credits":%s,"startWeek":%s,"endWeek":%s,"studyDays":%s}
                 """.formatted(field.equals("credits") ? value : "3", field.equals("startWeek") ? value : "1",
-                        field.equals("endWeek") ? value : "16", field.equals("studyDays") ? value : "[7]");
+                        field.equals("endWeek") ? value : "16", field.equals("studyDays") ? value : "[6]");
         create(body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         assertThat(plans.existsByUserIdAndSemesterId(userId, semesterId)).isFalse();
     }
@@ -206,8 +250,8 @@ class PlanControllerTest {
     @DisplayName("개강일이 없는 학기에서 날짜로 등록하면 기간 오류를 반환한다")
     void missingStartDate() throws Exception {
         create("""
-                {"title":"발표","type":"PROJECT","startDate":"2026-03-08","endDate":"2026-03-09",
-                 "hoursPerWeek":0.5,"priority":"NORMAL"}
+                {"title":"발표","type":"project","startDate":"2026-03-08","endDate":"2026-03-09",
+                 "hoursPerWeek":0.5,"priority":"normal"}
                 """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PLAN_INVALID_PERIOD"));
     }
 
