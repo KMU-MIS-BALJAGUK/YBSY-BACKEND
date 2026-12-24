@@ -2,6 +2,8 @@ package com.baljaguk.ybsy.domain.certificate.controller;
 
 import static com.baljaguk.ybsy.domain.certificate.CertificateFixture.round;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -85,34 +87,59 @@ class CertificateControllerTest {
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.round == '2027년 정기 1회 필기 (예정)')].scheduleStatus",
-                        contains("ESTIMATED")))
+                        contains("estimated")))
                 .andExpect(jsonPath("$[?(@.round == '2026년 정기 3회 필기')].scheduleStatus",
-                        contains("UNVERIFIED")));
+                        contains("unverified")));
     }
 
     @Test
-    @DisplayName("예상 일정의 모든 날짜는 응답에서 숨기고 확인된 일정은 반환한다")
-    void verifiedAndEstimatedDates() throws Exception {
+    @DisplayName("예상·미확인 회차의 날짜와 시험 기간을 상태와 함께 반환한다")
+    void unverifiedAndEstimatedDates() throws Exception {
+        String estimated = "$[?(@.round == '2027년 정기 1회 필기 (예정)')]";
+        String unverified = "$[?(@.round == '2026년 정기 3회 필기')]";
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.scheduleStatus == 'ESTIMATED')].examDate", contains((Object) null)))
-                .andExpect(jsonPath("$[?(@.scheduleStatus == 'ESTIMATED')].applyStart", contains((Object) null)))
-                .andExpect(jsonPath("$[?(@.scheduleStatus == 'ESTIMATED')].applyEnd", contains((Object) null)));
+                .andExpect(jsonPath(estimated + ".scheduleStatus", contains("estimated")))
+                .andExpect(jsonPath(estimated + ".applyStart", contains("2027-01-11")))
+                .andExpect(jsonPath(estimated + ".applyEnd", contains("2027-01-14")))
+                .andExpect(jsonPath(estimated + ".examDate", contains("2027-01-29")))
+                .andExpect(jsonPath(unverified + ".scheduleStatus", contains("unverified")))
+                .andExpect(jsonPath(unverified + ".applyStart", contains("2026-07-20")))
+                .andExpect(jsonPath(unverified + ".applyEnd", contains("2026-07-23")))
+                .andExpect(jsonPath(unverified + ".examDate", contains("2026-08-07")))
+                .andExpect(jsonPath(unverified + ".examEndDate", contains("2026-09-01")));
+    }
+
+    @Test
+    @DisplayName("공식 확인된 회차는 소문자 상태와 확인된 시험일을 반환한다")
+    void verifiedDates() throws Exception {
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "한국사능력검정시험 심화"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].scheduleStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$[0].scheduleStatus").value("verified"))
                 .andExpect(jsonPath("$[0].examDate").value("2026-10-17"));
     }
 
     @Test
-    @DisplayName("미확인 공용 회차의 날짜는 응답에서 숨긴다")
-    void closedRound() throws Exception {
+    @DisplayName("Swagger에서 소문자 상태와 미확인 일정 표시 지침을 안내한다")
+    void swaggerDocumentsScheduleStatus() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/certificates'].get.description",
+                        containsString("확정 접수 상태로 판단하지 마세요")))
+                .andExpect(jsonPath("$.components.schemas.CertificateResponse.properties.scheduleStatus.enum",
+                        hasItems("verified", "unverified", "estimated")));
+    }
+
+    @Test
+    @DisplayName("미확인 회차도 저장된 접수 마감일을 반환한다")
+    void unverifiedDeadline() throws Exception {
         String name = "마감-" + UUID.randomUUID();
         certificates.save(round(name, "1회", LocalDate.of(2000, 3, 22), null));
 
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", name))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].applyEnd").doesNotExist());
+                .andExpect(jsonPath("$[0].scheduleStatus").value("unverified"))
+                .andExpect(jsonPath("$[0].applyEnd").value("2000-03-15"));
     }
 
     @Test
