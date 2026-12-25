@@ -112,6 +112,70 @@ class CertificateRepositoryTest {
     }
 
     @Test
+    @DisplayName("공용 정식명과 예정명이 함께 있으면 정식명만 검색하고 개인 회차와 기존 ID는 유지한다")
+    void hideDuplicateLegacyPublicRound() {
+        Long me = user("legacy-search");
+        var legacy = certificates.searchVisible(me, "정보처리기사").stream()
+                .filter(c -> c.getRound().equals("2027년 정기 1회 필기 (예정)") && c.getOwnerId() == null)
+                .findFirst().orElseThrow();
+        var canonical = certificates.save(round("정보처리기사", "2027년 정기 1회 필기", EXAM, null));
+        var personal = certificates.save(round("정보처리기사", "2027년 정기 1회 필기 (예정)", EXAM, me));
+        em.flush();
+        em.createNativeQuery("UPDATE certificates SET registration_verified=true WHERE id=:id").setParameter("id", canonical.getId()).executeUpdate();
+        em.clear();
+        assertThat(certificates.searchVisible(me, "정보처리기사")).extracting(Certificate::getId)
+                .contains(canonical.getId(), personal.getId()).doesNotContain(legacy.getId());
+        assertThat(certificates.existsById(legacy.getId())).isTrue();
+    }
+
+    @Test
+    @DisplayName("정식명보다 예정명의 시험일이 확정된 경우 확정 회차를 검색한다")
+    void verifiedLegacyPreferred() {
+        Long me = user("legacy-verified");
+        var legacy = certificates.searchVisible(me, "정보처리기사").stream()
+                .filter(c -> c.getOwnerId() == null && c.getRound().equals("2027년 정기 1회 필기 (예정)"))
+                .findFirst().orElseThrow();
+        em.createNativeQuery("UPDATE certificates SET schedule_status='VERIFIED' WHERE id=:id")
+                .setParameter("id", legacy.getId()).executeUpdate();
+        em.clear();
+        var canonical = certificates.saveAndFlush(round("정보처리기사", "2027년 정기 1회 필기", EXAM, null));
+        assertThat(certificates.searchVisible(me, "정보처리기사")).extracting(Certificate::getId)
+                .contains(legacy.getId()).doesNotContain(canonical.getId());
+    }
+
+    @Test
+    @DisplayName("두 이름의 접수·시험 확인 상태 조합마다 더 정확한 회차만 검색한다")
+    void duplicatePreferenceAcrossAllVerificationStates() {
+        Long me = user("legacy-matrix");
+        var legacy = em.createQuery("SELECT c FROM Certificate c WHERE c.ownerId IS NULL AND c.name=:name AND c.round=:round", Certificate.class)
+                .setParameter("name", "정보처리기사").setParameter("round", "2027년 정기 1회 필기 (예정)")
+                .getResultStream().findFirst().orElseThrow();
+        var canonical = certificates.saveAndFlush(round("정보처리기사", "2027년 정기 1회 필기", EXAM, null));
+        Long legacyId = legacy.getId();
+        Long canonicalId = canonical.getId();
+        String[] states = {"VERIFIED", "UNVERIFIED", "ESTIMATED"};
+        for (boolean oldRegistration : new boolean[]{false, true}) {
+            for (boolean newRegistration : new boolean[]{false, true}) {
+                for (String oldStatus : states) {
+                    for (String newStatus : states) {
+                        em.createNativeQuery("UPDATE certificates SET registration_verified=:registration, schedule_status=:status WHERE id=:id")
+                                .setParameter("registration", oldRegistration).setParameter("status", oldStatus).setParameter("id", legacyId).executeUpdate();
+                        em.createNativeQuery("UPDATE certificates SET registration_verified=:registration, schedule_status=:status WHERE id=:id")
+                                .setParameter("registration", newRegistration).setParameter("status", newStatus).setParameter("id", canonicalId).executeUpdate();
+                        em.clear();
+                        int oldScore = ((oldRegistration || oldStatus.equals("VERIFIED")) ? 2 : 0) + (oldStatus.equals("VERIFIED") ? 1 : 0);
+                        int newScore = ((newRegistration || newStatus.equals("VERIFIED")) ? 2 : 0) + (newStatus.equals("VERIFIED") ? 1 : 0);
+                        Long expected = oldScore > newScore ? legacyId : canonicalId;
+                        Long hidden = oldScore > newScore ? canonicalId : legacyId;
+                        assertThat(certificates.searchVisible(me, "정보처리기사")).extracting(Certificate::getId)
+                                .contains(expected).doesNotContain(hidden);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     @DisplayName("기사 회차는 공식 시험 기간 시작일과 종료일을 함께 반환한다")
     void seededExamPeriod() {
         Long me = user("period-check");
