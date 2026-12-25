@@ -20,20 +20,30 @@ class PlanWeekCalculatorTest {
     }
 
     @Test
-    @DisplayName("학기 밖의 날짜는 거절한다")
+    @DisplayName("학기와 겹치지 않는 날짜는 거절한다")
     void outside() {
-        assertThatThrownBy(() -> PlanWeekCalculator.resolve(start, null, null, start.minusDays(1), start))
+        assertThatThrownBy(() -> PlanWeekCalculator.resolve(start, null, null, start.minusDays(2), start.minusDays(1)))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> PlanWeekCalculator.resolve(start, null, null, start, start.plusDays(112)))
+        assertThatThrownBy(() -> PlanWeekCalculator.resolve(start, null, null, start.plusDays(112), start.plusDays(113)))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    @DisplayName("날짜와 주차를 섞거나 개강일 없이 날짜를 지정할 수 없다")
+    @DisplayName("날짜와 주차가 일치하지 않거나 개강일이 없으면 거절한다")
     void ambiguous() {
         assertThatThrownBy(() -> PlanWeekCalculator.resolve(start, 1, 2, start, start))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> PlanWeekCalculator.resolve(null, null, null, start, start))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("학기와 일부 겹친 날짜는 보존하고 주차를 1~16으로 제한한다")
+    void clipped() {
+        var period = PlanWeekCalculator.resolve(start, 1, 16, start.minusDays(3), start.plusDays(115));
+        assertThat(period.startWeek()).isEqualTo(1);
+        assertThat(period.endWeek()).isEqualTo(16);
+        assertThat(period.startDate()).isEqualTo(start.minusDays(3));
+        assertThat(period.endDate()).isEqualTo(start.plusDays(115));
     }
 }

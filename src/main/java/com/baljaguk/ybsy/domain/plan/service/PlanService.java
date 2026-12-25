@@ -1,6 +1,14 @@
 package com.baljaguk.ybsy.domain.plan.service;
 
 import com.baljaguk.ybsy.domain.plan.dto.PlanCreateRequest;
+import com.baljaguk.ybsy.domain.plan.dto.PlanBulkCreateRequest;
+import com.baljaguk.ybsy.domain.plan.dto.PlanUpdateRequest;
+import com.baljaguk.ybsy.domain.plan.entity.ExamOnly;
+import com.baljaguk.ybsy.domain.plan.entity.PlanType;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import tools.jackson.databind.JsonNode;
 import com.baljaguk.ybsy.domain.plan.dto.PlanResponse;
 import com.baljaguk.ybsy.domain.plan.entity.Plan;
 import com.baljaguk.ybsy.domain.plan.entity.PlanPeriod;
@@ -21,6 +29,7 @@ public class PlanService {
     private static final int MAX_PLANS = 30;
     private final PlanRepository planRepository;
     private final SemesterService semesterService;
+    private final Clock clock;
 
     public List<PlanResponse> list(Long userId) {
         Long semesterId = semesterService.currentForPlans(userId).id();
@@ -31,6 +40,10 @@ public class PlanService {
     // MySQL 기본 격리 수준에서는 잠금 전에 프로필을 읽은 시점의 개수가 보일 수 있다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PlanResponse create(Long userId, PlanCreateRequest request) {
+        return createPlan(userId, request);
+    }
+
+    private PlanResponse createPlan(Long userId, PlanCreateRequest request) {
         var semester = semesterService.lockCurrentForPlans(userId);
         Long semesterId = semester.id();
         if (planRepository.countByUserIdAndSemesterId(userId, semesterId) >= MAX_PLANS) {
@@ -48,4 +61,80 @@ public class PlanService {
                 request.examOnly(), request.studyDays());
         return PlanResponse.from(planRepository.save(plan));
     }
+    public PlanResponse get(Long userId, Long id) {
+        Long semesterId = semesterService.currentForPlans(userId).id();
+        return PlanResponse.from(find(userId, semesterId, id));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<PlanResponse> createBulk(Long userId, PlanBulkCreateRequest request) {
+        Long semesterId = semesterService.lockCurrentForPlans(userId).id();
+        if (planRepository.countByUserIdAndSemesterId(userId, semesterId) + request.plans().size() > MAX_PLANS) {
+            throw new BusinessException(ErrorCode.PLAN_LIMIT_EXCEEDED);
+        }
+        List<PlanResponse> result = new ArrayList<>();
+        for (PlanCreateRequest plan : request.plans()) result.add(createPlan(userId, plan));
+        return result;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanResponse update(Long userId, Long id, PlanUpdateRequest request) {
+        var semester = semesterService.lockCurrentForPlans(userId);
+        Plan plan = find(userId, semester.id(), id);
+        String title = request.title() == null ? plan.getTitle() : request.title().strip();
+        if (planRepository.existsByUserIdAndSemesterIdAndTitleAndIdNot(userId, semester.id(), title, id)) {
+            throw new BusinessException(ErrorCode.PLAN_TITLE_DUPLICATED);
+        }
+        PlanType type = request.type() == null ? plan.getType() : request.type();
+        Integer credits = request.credits() == null ? (type == PlanType.CLASS ? plan.getCredits() : null) : credits(request.credits());
+        boolean noExam = request.noExam() == null ? (type == PlanType.CLASS && plan.isNoExam()) : request.noExam();
+        ExamOnly examOnly = request.examOnly() == null ? (type == PlanType.CLASS && !noExam ? plan.getExamOnly() : null) : exam(request.examOnly());
+        boolean periodChanged = request.startWeek() != null || request.endWeek() != null || request.startDate() != null || request.endDate() != null;
+        PlanPeriod period = periodChanged ? PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(), request.endWeek(),
+                request.startDate(), request.endDate()) : plan.getPeriod();
+        plan.revise(title, type, credits, request.loadLevel() == null ? plan.getLoadLevel() : request.loadLevel(), period,
+                request.hoursPerWeek() == null ? plan.getHoursPerWeek() : request.hoursPerWeek(),
+                request.priority() == null ? plan.getPriority() : request.priority(), noExam, examOnly,
+                request.studyDays() == null ? plan.studyDays() : request.studyDayValues());
+        return PlanResponse.from(plan);
+    }
+
+    private Integer credits(JsonNode node) {
+        if (node.isNull()) return null;
+        if (!node.isIntegralNumber() || !node.canConvertToInt()) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return node.intValue();
+    }
+
+    private ExamOnly exam(JsonNode node) {
+        if (node.isNull()) return null;
+        if (!node.isString()) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        try { return ExamOnly.fromJson(node.asString()); }
+        catch (IllegalArgumentException e) { throw new BusinessException(ErrorCode.INVALID_INPUT); }
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanResponse stop(Long userId, Long id) {
+        Plan plan = find(userId, semesterService.lockCurrentForPlans(userId).id(), id);
+        plan.stop(Instant.now(clock));
+        return PlanResponse.from(plan);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanResponse restart(Long userId, Long id) {
+        Plan plan = find(userId, semesterService.lockCurrentForPlans(userId).id(), id);
+        plan.restart();
+        return PlanResponse.from(plan);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(Long userId, Long id) {
+        Plan plan = find(userId, semesterService.lockCurrentForPlans(userId).id(), id);
+        planRepository.delete(plan);
+    }
+
+    private Plan find(Long userId, Long semesterId, Long id) {
+        return planRepository.findByIdAndUserIdAndSemesterId(id, userId, semesterId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
 }

@@ -56,11 +56,11 @@
 |---|---|---|---|---|
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
 | 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열 (#23) | ✅ |
-| 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | ⬜ |
+| 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | 🟨 |
 | 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
-| 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
-| 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
-| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
+| 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
+| 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart` | 본인·지금 학기만 | 🟨 |
+| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
 | 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
@@ -165,9 +165,18 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 제목은 앞뒤 공백을 제거한 1~30자다. 같은 사용자·학기에서 중복되면 409 `PLAN_TITLE_DUPLICATED`다. 주당 시간은 0.5~60시간을 0.5 단위로 받는다. 학점·주차·요일은 JSON 정수만 허용하며 소수나 문자열은 400 `INVALID_INPUT`으로 거절한다.
 - `type`은 class, activity, project 중 하나다. `priority`는 high, normal, low 중 하나다. `loadLevel`은 low, normal, high, custom이며 생략 또는 null이면 normal이다. `studyDays`는 월=0~일=6의 중복 없는 배열이다.
 - 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
-- `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍만 받는다. 날짜는 개강일부터 7일씩 16주 안에서 계산하며 원래 날짜를 보존한다. 개강일 없는 날짜 입력이나 역순은 400 `PLAN_INVALID_PERIOD`다.
+- `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍을 받는다. 날짜와 주차를 함께 보내면 날짜에서 계산한 주차와 일치해야 한다. 날짜가 학기와 일부 겹치면 1~16주로 제한하고 원래 날짜를 보존한다. 개강일이 없거나 역순 또는 완전히 학기 밖인 날짜는 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
 - 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다.
+
+### 계획 단건·수정·삭제·중단 및 일괄 등록
+
+- `GET /plans/{id}`, `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart`, `DELETE /plans/{id}`는 인증 사용자와 현재 학기의 계획만 대상으로 한다. 다른 사용자나 학기의 계획은 404다.
+- `PATCH`는 생략된 필드를 유지한다. 수업 학점과 시험 방식은 명시적 null로 지울 수 있다. `studyDays`도 생략하면 유지하며 null 또는 빈 배열은 요일을 모두 지운다. 단건 생성·일괄 생성·수정은 날짜와 주차를 함께 받을 때 일치 여부를 검증하고, 학기에 일부 겹친 날짜는 1~16주로 제한한다. 내 유형은 선행 테이블 및 소유권 검증이 준비된 후 연동한다.
+- 중단은 서버 시각을 저장하며 반복 중단은 기존 시각을 유지한다. 재시작은 중단 시각을 지운다. `POST /plans/bulk`는 `plans` 배열의 항목을 한 트랜잭션으로 생성하며, 기존 건수 포함 30개 제한과 제목 중복을 검사하고 실패 시 전체를 취소한다.
+- 프론트 연동: 응답 `stoppedAt`은 날짜가 아니라 UTC 시각이다. 예보·화면에서 한국 날짜가 필요하면 `Asia/Seoul`로 변환한 `YYYY-MM-DD`를 사용한다. 예: `new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stoppedAt))`. 문자열 앞 10자를 자르면 한국 자정 전후에 날짜가 틀릴 수 있다. 중단 당일까지 예보에 포함하고, 재시작 시 `stoppedAt`은 null이다. 프론트 적용 및 통합 테스트는 프론트 담당자와 확인한다.
+- 현재 서버에는 학습 기록 테이블이 없어 삭제 시 기록 CASCADE는 아직 검증할 수 없다. 기록 도메인에서 plan FK 및 삭제 정책을 적용할 때 함께 확인한다.
+- 계획 목록·단건 등록 PR #24와 주차 재계산 PR #30이 머지된 `main`을 기준으로 한다.
 
 ### 개강일 변경 시 계획 주차 재계산
 
