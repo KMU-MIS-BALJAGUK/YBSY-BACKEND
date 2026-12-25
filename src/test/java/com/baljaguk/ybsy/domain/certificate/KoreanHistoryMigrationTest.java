@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 /** 운영·공유 데이터에 의존하지 않는 독립 DB에서 실제 마이그레이션 SQL을 검증한다. */
 class KoreanHistoryMigrationTest {
     private static final String NAME = "한국사능력검정시험 심화";
-    private static final String SOURCE = "https://www.historyexam.go.kr/pst/view.do?bbs=noti&pst_sno=1000030163";
+    private static final String SOURCE = "https://www.historyexam.go.kr/web/info/introduce/schedule";
     private static final String SCRIPT = "db/migration/V202612241610__add_2027_korean_history_rounds.sql";
     private static final String[][] OFFICIAL = {
             {"제82회", "2027-01-12", "2027-01-19", "2027-02-13"},

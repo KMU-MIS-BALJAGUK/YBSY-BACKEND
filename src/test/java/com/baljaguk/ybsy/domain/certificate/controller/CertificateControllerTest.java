@@ -101,7 +101,7 @@ class CertificateControllerTest {
                         default_study_hours, source_url, owner_id, schedule_status, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, 4, 5, ?, NULL, 'VERIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     """, fixtureName, "제" + round[0] + "회", LocalDate.parse(round[1]), LocalDate.parse(round[2]),
-                    LocalDate.parse(round[3]), "https://www.historyexam.go.kr/pst/view.do?bbs=noti&pst_sno=1000030163");
+                    LocalDate.parse(round[3]), "https://www.historyexam.go.kr/web/info/introduce/schedule");
         }
         for (String[] round : rounds) {
             String row = "$[?(@.round == '제" + round[0] + "회' && @.custom == false)]";
@@ -111,7 +111,7 @@ class CertificateControllerTest {
                     .andExpect(jsonPath(row + ".applyEnd", contains(round[2])))
                     .andExpect(jsonPath(row + ".examDate", contains(round[3])))
                     .andExpect(jsonPath(row + ".scheduleStatus", contains("verified")))
-                    .andExpect(jsonPath(row + ".sourceUrl", contains("https://www.historyexam.go.kr/pst/view.do?bbs=noti&pst_sno=1000030163")));
+                    .andExpect(jsonPath(row + ".sourceUrl", contains("https://www.historyexam.go.kr/web/info/introduce/schedule")));
         }
     }
 
