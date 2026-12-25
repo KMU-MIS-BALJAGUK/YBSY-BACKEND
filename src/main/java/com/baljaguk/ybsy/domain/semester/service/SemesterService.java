@@ -1,14 +1,17 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
 import com.baljaguk.ybsy.domain.plan.service.PlanQueryService;
+import com.baljaguk.ybsy.domain.plan.service.PlanWeekRecalculationService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
+import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsResponse;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
 import com.baljaguk.ybsy.global.error.BusinessException;
 import com.baljaguk.ybsy.global.error.ErrorCode;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,6 +28,7 @@ public class SemesterService {
 
     private final SemesterRepository semesterRepository;
     private final PlanQueryService planQueryService;
+    private final PlanWeekRecalculationService planWeeks;
     // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
     private final CurrentSemesterService currentSemesterService;
 
@@ -104,19 +108,21 @@ public class SemesterService {
      * 지금 학기 설정 수정 (PUT /semesters/current, 원본 profiles.update + sync_current_semester 트리거).
      * 원본은 profiles 에 설정을 두고 트리거로 학기 행에 복사했지만, 이 서버는 설정을 semesters 에만 둬서 바로 저장한다.
      *
-     * <p>TODO(C 와 계약): 개강일이 바뀌면 이 학기 계획들의 주차를 다시 계산해야 한다 (원본은 화면이 계획마다 update).
-     * plans 테이블이 생기면 PlanService 에 메서드를 요청해 같은 트랜잭션에서 부른다 (docs/MIGRATION.md "개강일 변경 시 주차 재계산").
+     * 날짜 기반 계획은 같은 트랜잭션에서 주차를 갱신한다. 학기 밖 계획은 유지하고 응답으로 알린다.
      *
      * @return 바뀐 지금 학기 ({@code current = true})
      * @throws BusinessException SEMESTER_NOT_FOUND 지금 학기가 없음 (가입 처리 중이거나 데이터가 어긋난 경우)
      */
-    @Transactional
-    public SemesterResponse updateCurrentSettings(Long userId, SemesterSettingsRequest request) {
-        Semester current = findCurrent(userId, false);
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SemesterSettingsResponse updateCurrentSettings(Long userId, SemesterSettingsRequest request) {
+        Semester current = findCurrent(userId, true);
+        boolean startChanged = !Objects.equals(current.getSemesterStart(), request.semesterStart());
 
         current.changeSettings(request.semesterStart(), request.midtermWeek(), request.finalWeek(),
                 request.studyStyle(), request.dailyHours()); // 변경 감지: 트랜잭션이 끝날 때 UPDATE semesters
-        return SemesterResponse.of(current, true);
+        var result = startChanged ? planWeeks.recalculate(userId, current.getId(), request.semesterStart())
+                : PlanWeekRecalculationService.Result.unchanged();
+        return SemesterSettingsResponse.of(current, result);
     }
 
     /** 계획 목록은 현재 학기가 본인 소유인지 확인한 후 조회한다. */
