@@ -1,6 +1,8 @@
 package com.baljaguk.ybsy.domain.plan.controller;
 
 import com.baljaguk.ybsy.domain.plan.dto.PlanCreateRequest;
+import com.baljaguk.ybsy.domain.plan.dto.PlanBulkCreateRequest;
+import com.baljaguk.ybsy.domain.plan.dto.PlanUpdateRequest;
 import com.baljaguk.ybsy.domain.plan.dto.PlanResponse;
 import com.baljaguk.ybsy.domain.plan.service.PlanService;
 import com.baljaguk.ybsy.global.security.CurrentUserId;
@@ -12,6 +14,9 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,7 +37,7 @@ public class PlanController {
     }
 
     @Operation(summary = "계획 한 건 추가", description = """
-            시작·종료 주차 또는 날짜 한 쌍을 입력합니다. 요일은 월요일 0부터 일요일 6까지입니다.
+            시작·종료 주차 또는 날짜 한 쌍을 입력합니다. 날짜와 주차를 함께 보내면 서로 일치해야 합니다. 요일은 월요일 0부터 일요일 6까지입니다.
             수업은 학점이 필수이며 시험 없음과 특정 시험만 보기를 함께 지정할 수 없습니다.
             같은 학기에 같은 제목은 한 번만, 총 30개까지 등록할 수 있습니다. 내 유형은 연동 전입니다.
             """)
@@ -42,4 +47,36 @@ public class PlanController {
                                @Valid @RequestBody PlanCreateRequest request) {
         return planService.create(userId, request);
     }
+    @Operation(summary = "계획 한 건 조회")
+    @GetMapping("/{id}")
+    public PlanResponse get(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) {
+        return planService.get(userId, id);
+    }
+
+    @Operation(summary = "시간표 계획 일괄 등록", description = "전체가 한 트랜잭션으로 등록됩니다. 날짜와 주차를 함께 보내면 날짜로 계산한 주차와 같아야 합니다.")
+    @PostMapping("/bulk")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<PlanResponse> bulk(@Parameter(hidden = true) @CurrentUserId Long userId, @Valid @RequestBody PlanBulkCreateRequest request) {
+        return planService.createBulk(userId, request);
+    }
+
+    @Operation(summary = "계획 수정", description = "변경할 필드만 보냅니다. 기간은 시작·끝 한 쌍을 보냅니다. 날짜와 주차를 함께 보내면 날짜로 계산한 주차와 같아야 합니다.")
+    @PatchMapping("/{id}")
+    public PlanResponse update(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id, @Valid @RequestBody PlanUpdateRequest request) {
+        return planService.update(userId, id, request);
+    }
+
+    @Operation(summary = "계획 중단")
+    @PostMapping("/{id}/stop")
+    public PlanResponse stop(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { return planService.stop(userId, id); }
+
+    @Operation(summary = "계획 다시 시작")
+    @PostMapping("/{id}/restart")
+    public PlanResponse restart(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { return planService.restart(userId, id); }
+
+    @Operation(summary = "계획 삭제", description = "학습 기록 삭제 연동은 기록 도메인 구현 후 적용합니다.")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { planService.delete(userId, id); }
+
 }
