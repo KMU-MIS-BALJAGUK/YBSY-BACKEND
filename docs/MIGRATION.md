@@ -63,7 +63,7 @@
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
 | 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
-| 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
+| 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | 🟨 |
 | 직접 추가 | insert 두 번 | `POST /certificates/custom` | 20개 제한, **한 트랜잭션** | ⬜ |
 | 직접 추가 삭제 | `from('certificates').delete` | `DELETE /certificates/{id}` | 내 것만 | ⬜ |
 
@@ -101,7 +101,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
 | `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
 | `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
-| `user_certificates` | `user_certificates` | C | 복합 PK(user, certificate, semester) |
+| `user_certificates` | `user_certificates` | C | BIGINT ID, 사용자·자격증·학기 조합 UNIQUE |
 | `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
 
@@ -140,23 +140,23 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 
 ### 공용 데이터
 
-- 자격증 회차 15건은 원본 Yeboseyo-team/YBSY-BACKEND의 cf470d6 `supabase/seed.sql`에서 `V202612232117__seed_certificate_rounds.sql`로 이전했다. 원본 기준일은 2026-10-14이며 2027년 예정 회차는 확정 공고와 대조 전이다. 과거 회차도 포함하며 모든 일정의 공식 공고 검증은 완료되지 않았다. 원본 UUID 대신 BIGINT ID를 생성하며 사용자별 선택 데이터는 이전하지 않았다.
+- 자격증 회차 15건은 원본 Yeboseyo-team/YBSY-BACKEND의 cf470d6 `supabase/seed.sql`에서 `V202612232117__seed_certificate_rounds.sql`로 이전했다. 원본 기준일은 2026-10-14이며 2027년 정보처리 회차는 아래 #28 내용을 따른다. 과거 회차도 포함하며 모든 일정의 공식 공고 검증은 완료되지 않았다. 원본 UUID 대신 BIGINT ID를 생성하며 사용자별 선택 데이터는 이전하지 않았다.
 
 ### #25 자격증 회차 검색 (FR-04-1, FR-04-2·4 조회 부분)
 
 - `GET /certificates?q=정보처리`는 로그인한 사용자의 회차와 공용 회차를 200 배열로 반환한다. 미인증은 401이다. 학기별 선택 목록과 달리 현재 학기 설정이 필요 없다.
 - 원본 RLS는 `CertificateRepository.searchVisible`에서 공용 또는 인증된 사용자 소유인지 검사한다. 검색 조건은 두 범위에 모두 적용한다. 검색어가 없거나 공백이면 전체 조회하며, 앞뒤 공백을 제거하고 대소문자를 구분하지 않는다. `%`와 `_`도 문자 그대로 검색한다.
-- 응답 필드는 `id`, `name`, `round`, `applyStart`, `applyEnd`, `examDate`, `examEndDate`, `scheduleStatus`, `prepWeeks`, `defaultStudyHours`, `sourceUrl`, `custom`이다. 소유자 ID 대신 직접 등록 여부를 반환한다. 접수가 끝난 회차도 포함한다.
-- **프론트 연동(FR-04-2·4, NFR-LEGAL-2)** 화면에서 공식 확인된 단일 시험일만 확정 D-day로 표시한다. 미확인·예상 공용 회차도 저장된 날짜를 반환하며 `scheduleStatus`로 확정 여부를 구분한다. 미확인 날짜만으로 확정 접수 가능 여부를 판단하지 않는다. 확인된 마감일이 지난 회차는 “접수 마감”으로 표시한다.
+- 응답 필드는 `id`, `name`, `round`, `applyStart`, `applyEnd`, `examDate`, `examEndDate`, `scheduleStatus`, `registrationVerified`, `prepWeeks`, `defaultStudyHours`, `sourceUrl`, `custom`이다. 소유자 ID 대신 직접 등록 여부를 반환한다. 접수가 끝난 회차도 포함한다.
+- **프론트 연동(FR-04-2·4, NFR-LEGAL-2)** 화면에서 공식 확인된 단일 시험일만 확정 D-day로 표시한다. 미확인·예상 공용 회차도 저장된 날짜를 반환하며 `scheduleStatus`로 확정 여부를 구분한다. `registrationVerified`가 false인 공용 회차의 날짜만으로 확정 접수 가능 여부를 판단하지 않는다. 확인된 마감일이 지난 회차는 “접수 마감”으로 표시한다.
 - 일정 옆에 “최종 일정은 시행 기관에서 확인하세요.”를 표시하고 `sourceUrl`이 있으면 시행 기관 공고로 연결한다. 값이 없으면 링크만 생략하고 안내 문구는 유지한다. 공용 회차를 이전할 때는 시행 기관 공고와 일정, 출처 URL을 대조한다.
 - 접수 시작일 ≤ 마감일 < 시험일을 검증한다. 공용은 생성 컬럼 `public_key`와 이름·회차, 개인은 소유자와 이름·회차로 중복을 방지한다. 기본 준비 기간은 1~16주, 주당 시간은 1~40시간(소수 첫째 자리까지)이다.
-- 학기별 회차 선택과 접수 마감 검증, 개인 회차 직접 등록·삭제 및 20개 제한은 후속 작업이다.
+- 학기별 회차 선택과 접수 마감 검증은 아래 회차 선택 연동에 정리한다. 개인 회차 직접 등록·삭제 및 20개 제한은 후속 작업이다.
 
-- 기사·산업기사 2026년 정기 3회의 Q-Net 시험 기간은 DB에 저장한다. 미확인 상태인 공용 검색 API에서도 저장된 기간을 반환하되 확정된 개인 시험일로 표시하지 않는다. `examDate`는 기간 시작일, `examEndDate`는 종료일이다. 종료일이 null이면 단일 날짜 또는 원본에 종료일이 없는 회차다. 개인 응시일은 시행 기관에서 확인해야 한다. 2027년 예정 회차는 공식 확정 일정이 확인되지 않았다.
+- 기사·산업기사 2026년 정기 3회의 Q-Net 시험 기간은 DB에 저장한다. 미확인 상태인 공용 검색 API에서도 저장된 기간을 반환하되 확정된 개인 시험일로 표시하지 않는다. `examDate`는 기간 시작일, `examEndDate`는 종료일이다. 종료일이 null이면 단일 날짜 또는 원본에 종료일이 없는 회차다. 개인 응시일은 시행 기관에서 확인해야 한다. 2027년 정보처리 회차는 아래 #28 내용을 따른다.
 
 - 일정 상태는 `scheduleStatus`로 전달한다. `verified`는 공식 공고의 접수 기간과 단일 시험일을 대조한 회차, `unverified`는 확인이 끝나지 않은 회차, `estimated`는 원본에 예상 일정으로 명시된 회차다. DB에는 기존 대문자 enum을 유지하고 JSON에서만 소문자를 사용한다.
-- 프론트는 `unverified`를 “공식 일정 확인 필요”, `estimated`를 “예상 일정 · 공식 확인 필요”로 표시하고 확정 D-day나 접수 가능 여부를 단정하지 않는다. 상태가 없어도 미확인으로 취급한다. 프론트가 이 상태를 처리하기 전에는 반환된 날짜만으로 접수 상태나 확정 D-day를 표시하면 안 된다. 회차 선택 API 구현 시 서버 측 정책도 정해야 한다. 직접 추가 회차는 사용자가 입력한 날짜를 반환하되 미확인으로 표시한다.
-- 2026년 기사 3회 4건은 전체 시험 기간은 확인했지만 개인 시험일이 확정된 것이 아니므로 `unverified`다. 2027년 예정 회차는 `estimated`다. 공식 공고 대조와 상태 갱신 전에는 미확인 회차를 확정 일정으로 사용하지 않는다.
+- 프론트는 `unverified`를 “공식 일정 확인 필요”, `estimated`를 “예상 일정 · 공식 확인 필요”로 표시하고 확정 D-day나 접수 가능 여부를 단정하지 않는다. 공용 회차는 `registrationVerified`로 접수 기간의 확인 여부를 별도로 판단하며 값이 없으면 미확인으로 취급한다. 프론트가 이 상태를 처리하기 전에는 반환된 날짜만으로 접수 상태나 확정 D-day를 표시하면 안 된다. 회차 선택 정책은 아래 회차 선택 연동에 정리한다. 직접 추가 회차는 사용자가 입력한 날짜를 반환하되 미확인으로 표시한다.
+- 2026년 기사 3회 4건은 전체 시험 기간은 확인했지만 개인 시험일이 확정된 것이 아니므로 `unverified`다. 2027년 정보처리 회차는 아래 #28 내용을 따른다. 공식 공고 대조와 상태 갱신 전에는 미확인 회차를 확정 일정으로 사용하지 않는다.
 
 ### #23 계획 목록과 단건 등록 연동
 
@@ -184,3 +184,16 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 날짜 기반 계획만 재계산한다. 개강일부터 7일이 1주차이며, 일부만 학기와 겹치면 1~16주로 제한한다. 전부 학기 밖이면 날짜와 기존 주차를 보존한다. 주차로 지정한 계획과 다른 사용자의 계획은 바꾸지 않는다.
 - 학기 설정 응답에는 기존 학기 필드와 함께 `recalculatedPlanCount`(주차 변경 건수), `outsidePlanCount`(학기 밖이라 유지한 건수)를 추가한다. 개강일이 같으면 두 값은 0이다. 프론트는 `outsidePlanCount`가 0보다 크면 사용자가 계획 기간을 고칠 수 있도록 안내한다.
 - 학기 설정 API는 B 담당이다. PR에서 응답 필드 추가와 범위 밖 처리, 잠금 순서를 담당자 및 프론트 담당자와 검토한다. 내 유형은 B 담당 작업으로 이 변경에 포함하지 않는다. 선행 계획 PR #24 머지 후 최신 `main` 기준으로 변경분과 충돌을 확인한다.
+
+### #28 2027년 정보처리 시험 일정
+
+- [고용노동부 2027년도 국가기술자격 검정시행계획](https://www.moel.go.kr/news/notice/noticeView.do?bbs_seq=20261100752) 원문 4쪽, 16쪽, 별첨 2를 2026-12-25 확인했다. 두 종목의 각 1·2·3회 필기·실기 접수와 시험 일정을 반영한다. 3회 필답형 실기는 2027-11-06 단일 시험일이므로 `verified`다. 다른 회차는 공식 전체 시험기간이며 개인 시험일은 별도로 확인해야 하므로 `unverified`다.
+- 예상인 공용 회차는 ID·준비기간·학습시간을 유지하며 공식 일정으로 갱신한다. 기존 미확인 날짜와 출처는 보존한다. 기존 확정 회차의 날짜와 출처는 보존하고 연간 공고와 충돌하면 미확인으로 전환한다. 개인 회차는 변경하지 않는다. 기존 정보처리기사 1회 필기의 정식명과 이전 예정명이 함께 있다면 두 ID를 보존하면서 검색 목록에는 접수 기간 확인, 시험일 확인 순으로 우선 표시하고 확인 상태가 같으면 정식명을 표시한다. 기존 선택 ID를 삭제·변경하지 않고 동일 사용자·학기의 두 이름 간 중복 선택을 차단한다. 기존에 두 이름을 모두 선택한 데이터는 자동 삭제하지 않는다.
+- 이번 작업은 정보처리기사·산업기사를 다룬다. SQLD·ADsP·빅데이터분석기사·전산회계 1급·유통관리사 2급은 향후 시행기관 공고를 확인해 추가한다. 한국사는 별도 PR #33에서 진행한다.
+
+### 회차 선택 연동
+
+- `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}`는 현재 학기의 본인 선택을 사용한다. 학기 전환과 선택 생성은 사용자 프로필·학기 순으로 잠근다. 미확인·예상 공용 회차도 선택할 수 있으나 `registrationVerified`가 참인 공용 회차의 접수 마감이 지나면 선택할 수 없다. 직접 추가 회차는 본인만 선택하며 이미 접수했을 수 있으므로 접수 마감일이 지나도 선택할 수 있다. 공용 접수 기간이 미확인이면 마감으로 단정하지 않고 공식 확인을 안내한다. 정보처리기사의 이전 예정명과 정식명은 같은 공용 회차로 중복 선택을 검사한다.
+- 학기 초안 삭제 시 자격증 선택 존재 여부를 함께 확인한다. 학기 도메인 담당자의 PR 검토가 필요하다. 기존에 서로 다른 두 ID로 모두 선택된 데이터는 우선 유지하므로 별도 정리 정책이 필요하다.
+
+- `registrationVerified` 응답은 공용 회차 접수 기간이 공식 공고와 대조된 경우에만 true다. 기존 `verified` 공용 회차는 접수 기간과 시험일을 모두 확인한 기존 계약이므로, 별도 저장 플래그가 없어도 true로 계산한다. 개인 회차는 false다. 시험 기간이 공고됐지만 개인 시험일이 정해지지 않은 2027년 정보처리 회차는 `scheduleStatus=unverified`이면서 `registrationVerified=true`일 수 있다. 공고의 접수 기간을 독립적으로 대조한 회차만 별도 저장 컬럼을 true로 설정한다. 따라서 뒤늦게 적용된 기존 VERIFIED 일정도 확인된 접수 기간으로 처리되며, 불일치로 UNVERIFIED가 되면 자동으로 미확인 처리된다. 일정 갱신 시 접수 기간 확인 여부도 함께 갱신해야 한다. 같은 테이블을 변경하는 PR #33은 가능한 먼저 머지하고, 운영 환경은 Flyway 버전 순서를 지켜 적용해야 한다.

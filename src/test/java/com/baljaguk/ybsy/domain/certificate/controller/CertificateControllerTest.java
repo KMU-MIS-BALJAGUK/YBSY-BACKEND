@@ -82,27 +82,28 @@ class CertificateControllerTest {
     }
 
     @Test
-    @DisplayName("예상 회차와 미확인 회차는 API에서 확정 일정과 구분된다")
+    @DisplayName("공식 시험 기간과 개인 시험일 미확인 상태를 함께 반환한다")
     void scheduleStatus() throws Exception {
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.round == '2027년 정기 1회 필기 (예정)')].scheduleStatus",
-                        contains("estimated")))
+                        contains("unverified")))
                 .andExpect(jsonPath("$[?(@.round == '2026년 정기 3회 필기')].scheduleStatus",
                         contains("unverified")));
     }
 
     @Test
-    @DisplayName("예상·미확인 회차의 날짜와 시험 기간을 상태와 함께 반환한다")
+    @DisplayName("갱신된 2027년 회차와 기존 회차의 시험 기간을 반환한다")
     void unverifiedAndEstimatedDates() throws Exception {
         String estimated = "$[?(@.round == '2027년 정기 1회 필기 (예정)')]";
         String unverified = "$[?(@.round == '2026년 정기 3회 필기')]";
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath(estimated + ".scheduleStatus", contains("estimated")))
-                .andExpect(jsonPath(estimated + ".applyStart", contains("2027-01-11")))
-                .andExpect(jsonPath(estimated + ".applyEnd", contains("2027-01-14")))
-                .andExpect(jsonPath(estimated + ".examDate", contains("2027-01-29")))
+                .andExpect(jsonPath(estimated + ".scheduleStatus", contains("unverified")))
+                .andExpect(jsonPath(estimated + ".applyStart", contains("2027-01-18")))
+                .andExpect(jsonPath(estimated + ".applyEnd", contains("2027-01-21")))
+                .andExpect(jsonPath(estimated + ".examDate", contains("2027-02-12")))
+                .andExpect(jsonPath(estimated + ".examEndDate", contains("2027-03-02")))
                 .andExpect(jsonPath(unverified + ".scheduleStatus", contains("unverified")))
                 .andExpect(jsonPath(unverified + ".applyStart", contains("2026-07-20")))
                 .andExpect(jsonPath(unverified + ".applyEnd", contains("2026-07-23")))
@@ -125,7 +126,7 @@ class CertificateControllerTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/certificates'].get.description",
-                        containsString("확정 접수 상태로 판단하지 마세요")))
+                        containsString("registrationVerified")))
                 .andExpect(jsonPath("$.components.schemas.CertificateResponse.properties.scheduleStatus.enum",
                         hasItems("verified", "unverified", "estimated")));
     }

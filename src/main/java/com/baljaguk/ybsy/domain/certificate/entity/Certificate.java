@@ -44,6 +44,10 @@ public class Certificate extends BaseTimeEntity {
     @Column(nullable = false, length = 16)
     private ScheduleStatus scheduleStatus = ScheduleStatus.UNVERIFIED;
 
+    /** 공용 회차 접수 기간이 공식 공고와 대조됐는지. */
+    @Column(nullable = false)
+    private boolean registrationVerified;
+
     /** 시험 기간 종료일. null이면 별도 기간 정보가 없다. */
     private LocalDate examEndDate;
 
@@ -91,6 +95,11 @@ public class Certificate extends BaseTimeEntity {
         certificate.sourceUrl = sourceUrl;
         certificate.ownerId = ownerId;
         return certificate;
+    }
+
+    /** VERIFIED 공용 회차는 기존 계약상 접수 기간과 단일 시험일이 모두 공식 확인된 상태다. */
+    public boolean isRegistrationVerified() {
+        return !isCustom() && (registrationVerified || scheduleStatus == ScheduleStatus.VERIFIED);
     }
 
     public boolean isCustom() {
