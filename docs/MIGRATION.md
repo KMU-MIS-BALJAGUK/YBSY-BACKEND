@@ -24,21 +24,21 @@
 
 | 기능 | 원본 | API | 서버 규칙 | 명세 | 상태 |
 |---|---|---|---|---|---|
-| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 후 현재 학기로 지정 (`AuthService`·`UserService` → B `SemesterService.createFirstSemester`, 한 트랜잭션) | FR-01-1, FR-01-6 | 🟨 |
-| 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급, 폐기된 토큰 재사용 시 그 사용자 토큰 전부 폐기 (`RefreshTokenService.rotate`) | FR-01-3 | 🟨 |
-| 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | 🟨 |
-| 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | 🟨 |
-| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | 🟨 |
-| 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe` | | 🟨 |
-| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 이름·동의만 (`UserService.updateMe`). 동의 시각은 처음 한 번만 서버 시각으로 기록. 학기 설정은 B `PUT /semesters/current` 로 분리 (#18) | FR-02-3~5, FR-09-1 | 🟨 |
-| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | 🟨 |
+| Google 로그인 | `supabase.auth.signInWithOAuth` | `POST /auth/google` | 인가 코드 교환, id_token 검증, 첫 로그인이면 사용자·프로필·첫 학기 생성 후 현재 학기로 지정 (`AuthService`·`UserService` → B `SemesterService.createFirstSemester`, 한 트랜잭션) | FR-01-1, FR-01-6 | ✅ |
+| 토큰 재발급 (세션 유지) | supabase-js 자동 갱신 | `POST /auth/refresh` *(추가)* | Refresh 토큰(HttpOnly 쿠키) 교체 발급, 폐기된 토큰 재사용 시 그 사용자 토큰 전부 폐기 (`RefreshTokenService.rotate`) | FR-01-3 | ✅ |
+| 로그아웃 | `supabase.auth.signOut` | `POST /auth/logout` | 이 기기의 Refresh 토큰 삭제 + 쿠키 삭제 (`RefreshTokenService.delete`) | FR-01-5 | ✅ |
+| 가입 제한 | `hook_google_only_signup` | (로그인 API 안) | Google 계정만. 데모(@hakgi.test)는 아래 데모 로그인으로 (가입 경로가 `/auth/google` 뿐이라 자동으로 지켜짐) | FR-01-2 | ✅ |
+| 데모 로그인 | `VITE_DEMO_LOGIN` + 비밀번호 로그인 | `POST /auth/demo` *(추가)* | `local`·`dev` 프로필에서만 빈 생성(`@Profile`), 그 외 404. `@hakgi.test` 만, 없으면 생성 (`DemoAuthService`) | FR-01-7 | ✅ |
+| 내 정보 조회 | `from('profiles').select` | `GET /me` | `UserService.getMe`. 온보딩 완료 여부(`onboardingCompleted`, 원본 `isOnboardingDone`) 포함 | | ✅ |
+| 내 정보·학기 설정 수정 | `from('profiles').update` + 트리거 | `PATCH /me` | 이름·동의만 (`UserService.updateMe`). 동의 시각은 처음 한 번만 서버 시각으로 기록. 학기 설정은 B `PUT /semesters/current` 로 분리 (#18) | FR-02-3~5, FR-09-1 | ✅ |
+| 회원 탈퇴 | `rpc('delete_my_account')` | `DELETE /me` | 데모 계정 차단(`USER_DEMO_ACCOUNT_CANNOT_DELETE`, 원본 P0040), 모든 데이터 CASCADE 삭제 (`UserService.deleteMe`) | FR-09-2 | ✅ |
 
 ### B. 학기 · 내 유형 · 기록 · AI
 
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
-| 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 필수, 요일별 0~24·합계 1 이상, 시험 주차 1~16·중간 < 기말 (DTO + `Semester.changeSettings` + DB CHECK `chk_semesters_daily_hours_total`) (`SemesterService.updateCurrentSettings`) | 🟨 |
+| 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 변경 시 날짜 기반 계획 주차도 같은 트랜잭션에서 재계산 | 🟨 |
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
@@ -61,8 +61,8 @@
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart` | 본인·지금 학기만 | 🟨 |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
-| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | B·C 계약 필요 (`SemesterService.updateCurrentSettings` TODO) | ⬜ |
-| 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 내 것 | ⬜ |
+| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
+| 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
 | 직접 추가 | insert 두 번 | `POST /certificates/custom` | 20개 제한, **한 트랜잭션** | ⬜ |
 | 직접 추가 삭제 | `from('certificates').delete` | `DELETE /certificates/{id}` | 내 것만 | ⬜ |
@@ -99,8 +99,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `profiles` | `profiles` | A | 학기 설정 칸 없음(학기 설정은 `semesters`에만, PR #5 합의). `current_semester_id`는 B 마이그레이션(`V202611292142__create_semesters`)에서 추가, FK `ON DELETE SET NULL` |
 | `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산. `study_style`은 원본처럼 NOT NULL 기본값 `STEADY`(JSON은 소문자 `steady`·`normal`·`cram`) |
 | `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
+| `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
 | `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
-| `certificates` | `certificates` | C | 공용/개인(`owner_id`) 분리 여부 토론 |
 | `user_certificates` | `user_certificates` | C | 복합 PK(user, certificate, semester) |
 | `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
@@ -121,9 +121,9 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | 원본 | 하던 일 | 옮길 위치 | 담당 | 상태 |
 |---|---|---|---|---|
 | `handle_new_user`, `create_first_semester` | 가입 시 프로필·첫 학기 생성 | `UserService.createProfileWithFirstSemester` → `SemesterService.createFirstSemester(userId)` (Google·데모 가입 모두) | A·B | ✅ |
-| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 과 `POST /auth/demo`(local·dev 전용, `@hakgi.test` 만) 뿐이라 별도 코드 없음 | A | 🟨 |
-| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | 🟨 |
-| `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | 🟨 |
+| `hook_google_only_signup` | Google·데모만 가입 | 가입 경로가 `POST /auth/google` 과 `POST /auth/demo`(local·dev 전용, `@hakgi.test` 만) 뿐이라 별도 코드 없음 | A | ✅ |
+| `stamp_privacy_agreed_at` | 동의 시각 한 번만 기록 | `Profile.agreePrivacy(now)` + `UserService.updateMe` (서버 시각) | A | ✅ |
+| `delete_my_account` | 탈퇴(데모 차단) | `UserService.deleteMe` (`USER_DEMO_ACCOUNT_CANNOT_DELETE`) | A | ✅ |
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
@@ -140,7 +140,23 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 
 ### 공용 데이터
 
-- 자격증 회차 시드(원본 `supabase/seed.sql`)는 C 담당이 Flyway 마이그레이션(또는 `R__` 반복 마이그레이션)으로 옮긴다.
+- 자격증 회차 15건은 원본 Yeboseyo-team/YBSY-BACKEND의 cf470d6 `supabase/seed.sql`에서 `V202612232117__seed_certificate_rounds.sql`로 이전했다. 원본 기준일은 2026-10-14이며 2027년 예정 회차는 확정 공고와 대조 전이다. 과거 회차도 포함하며 모든 일정의 공식 공고 검증은 완료되지 않았다. 원본 UUID 대신 BIGINT ID를 생성하며 사용자별 선택 데이터는 이전하지 않았다.
+
+### #25 자격증 회차 검색 (FR-04-1, FR-04-2·4 조회 부분)
+
+- `GET /certificates?q=정보처리`는 로그인한 사용자의 회차와 공용 회차를 200 배열로 반환한다. 미인증은 401이다. 학기별 선택 목록과 달리 현재 학기 설정이 필요 없다.
+- 원본 RLS는 `CertificateRepository.searchVisible`에서 공용 또는 인증된 사용자 소유인지 검사한다. 검색 조건은 두 범위에 모두 적용한다. 검색어가 없거나 공백이면 전체 조회하며, 앞뒤 공백을 제거하고 대소문자를 구분하지 않는다. `%`와 `_`도 문자 그대로 검색한다.
+- 응답 필드는 `id`, `name`, `round`, `applyStart`, `applyEnd`, `examDate`, `examEndDate`, `scheduleStatus`, `prepWeeks`, `defaultStudyHours`, `sourceUrl`, `custom`이다. 소유자 ID 대신 직접 등록 여부를 반환한다. 접수가 끝난 회차도 포함한다.
+- **프론트 연동(FR-04-2·4, NFR-LEGAL-2)** 화면에서 공식 확인된 단일 시험일만 확정 D-day로 표시한다. 미확인·예상 공용 회차도 저장된 날짜를 반환하며 `scheduleStatus`로 확정 여부를 구분한다. 미확인 날짜만으로 확정 접수 가능 여부를 판단하지 않는다. 확인된 마감일이 지난 회차는 “접수 마감”으로 표시한다.
+- 일정 옆에 “최종 일정은 시행 기관에서 확인하세요.”를 표시하고 `sourceUrl`이 있으면 시행 기관 공고로 연결한다. 값이 없으면 링크만 생략하고 안내 문구는 유지한다. 공용 회차를 이전할 때는 시행 기관 공고와 일정, 출처 URL을 대조한다.
+- 접수 시작일 ≤ 마감일 < 시험일을 검증한다. 공용은 생성 컬럼 `public_key`와 이름·회차, 개인은 소유자와 이름·회차로 중복을 방지한다. 기본 준비 기간은 1~16주, 주당 시간은 1~40시간(소수 첫째 자리까지)이다.
+- 학기별 회차 선택과 접수 마감 검증, 개인 회차 직접 등록·삭제 및 20개 제한은 후속 작업이다.
+
+- 기사·산업기사 2026년 정기 3회의 Q-Net 시험 기간은 DB에 저장한다. 미확인 상태인 공용 검색 API에서도 저장된 기간을 반환하되 확정된 개인 시험일로 표시하지 않는다. `examDate`는 기간 시작일, `examEndDate`는 종료일이다. 종료일이 null이면 단일 날짜 또는 원본에 종료일이 없는 회차다. 개인 응시일은 시행 기관에서 확인해야 한다. 2027년 예정 회차는 공식 확정 일정이 확인되지 않았다.
+
+- 일정 상태는 `scheduleStatus`로 전달한다. `verified`는 공식 공고의 접수 기간과 단일 시험일을 대조한 회차, `unverified`는 확인이 끝나지 않은 회차, `estimated`는 원본에 예상 일정으로 명시된 회차다. DB에는 기존 대문자 enum을 유지하고 JSON에서만 소문자를 사용한다.
+- 프론트는 `unverified`를 “공식 일정 확인 필요”, `estimated`를 “예상 일정 · 공식 확인 필요”로 표시하고 확정 D-day나 접수 가능 여부를 단정하지 않는다. 상태가 없어도 미확인으로 취급한다. 프론트가 이 상태를 처리하기 전에는 반환된 날짜만으로 접수 상태나 확정 D-day를 표시하면 안 된다. 회차 선택 API 구현 시 서버 측 정책도 정해야 한다. 직접 추가 회차는 사용자가 입력한 날짜를 반환하되 미확인으로 표시한다.
+- 2026년 기사 3회 4건은 전체 시험 기간은 확인했지만 개인 시험일이 확정된 것이 아니므로 `unverified`다. 2027년 예정 회차는 `estimated`다. 공식 공고 대조와 상태 갱신 전에는 미확인 회차를 확정 일정으로 사용하지 않는다.
 
 ### #23 계획 목록과 단건 등록 연동
 
@@ -151,7 +167,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
 - `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍만 받는다. 날짜는 개강일부터 7일씩 16주 안에서 계산하며 원래 날짜를 보존한다. 개강일 없는 날짜 입력이나 역순은 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
-- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다. 개강일 변경 시 기존 날짜 기반 계획의 일괄 재계산은 별도 연동한다.
+- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다.
 
 ### 계획 단건·수정·삭제·중단 및 일괄 등록
 
@@ -159,5 +175,12 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - `PATCH`는 생략된 필드를 유지한다. 수업 학점과 시험 방식은 명시적 null로 지울 수 있다. `studyDays`도 생략하면 유지하며 null 또는 빈 배열은 요일을 모두 지운다. 기간 변경 시 시작·종료 날짜 또는 주차를 한 쌍으로 보낸다. 날짜와 주차를 모두 보내면 주차가 날짜로 계산한 값과 같아야 하며 다르면 400 `PLAN_INVALID_PERIOD`다. 날짜 기준이면 원래 날짜를 보존한다. 일괄 생성도 날짜와 주차를 함께 받을 때 같은 검증을 적용하며, 기존 단건 생성은 날짜와 주차 중 한 쌍만 받는다. 내 유형은 선행 테이블 및 소유권 검증이 준비된 후 연동한다.
 - 중단은 서버 시각을 저장하며 반복 중단은 기존 시각을 유지한다. 재시작은 중단 시각을 지운다. `POST /plans/bulk`는 `plans` 배열의 항목을 한 트랜잭션으로 생성하며, 기존 건수 포함 30개 제한과 제목 중복을 검사하고 실패 시 전체를 취소한다.
 - 프론트 연동: 응답 `stoppedAt`은 날짜가 아니라 UTC 시각이다. 예보·화면에서 한국 날짜가 필요하면 `Asia/Seoul`로 변환한 `YYYY-MM-DD`를 사용한다. 예: `new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stoppedAt))`. 문자열 앞 10자를 자르면 한국 자정 전후에 날짜가 틀릴 수 있다. 중단 당일까지 예보에 포함하고, 재시작 시 `stoppedAt`은 null이다. 프론트 적용 및 통합 테스트는 프론트 담당자와 확인한다.
-- 현재 서버에는 학습 기록 테이블이 없어 삭제 시 기록 CASCADE는 아직 검증할 수 없다. 기록 도메인에서 plan FK 및 삭제 정책을 적용할 때 함께 확인한다. 개강일 변경 시 주차 재계산도 별도 연동이다.
-- 계획 PR #24가 머지된 `main`을 기준으로 한다. 개강일 변경 시 주차 재계산은 별도 PR #30에서 진행 중이므로 머지 순서에 따라 변경 충돌을 확인한다.
+- 현재 서버에는 학습 기록 테이블이 없어 삭제 시 기록 CASCADE는 아직 검증할 수 없다. 기록 도메인에서 plan FK 및 삭제 정책을 적용할 때 함께 확인한다.
+- 계획 목록·단건 등록 PR #24와 주차 재계산 PR #30이 머지된 `main`을 기준으로 한다.
+
+### 개강일 변경 시 계획 주차 재계산
+
+- `PUT /semesters/current`는 프로필 → 현재 학기 순서로 잠그고, 개강일이 바뀌면 `PlanWeekRecalculationService`를 같은 트랜잭션에서 호출한다. C의 계획 생성·수정과 학기 전환이 같은 순서의 잠금을 사용해야 한다. 실패하면 학기 설정과 계획 변경이 모두 롤백된다.
+- 날짜 기반 계획만 재계산한다. 개강일부터 7일이 1주차이며, 일부만 학기와 겹치면 1~16주로 제한한다. 전부 학기 밖이면 날짜와 기존 주차를 보존한다. 주차로 지정한 계획과 다른 사용자의 계획은 바꾸지 않는다.
+- 학기 설정 응답에는 기존 학기 필드와 함께 `recalculatedPlanCount`(주차 변경 건수), `outsidePlanCount`(학기 밖이라 유지한 건수)를 추가한다. 개강일이 같으면 두 값은 0이다. 프론트는 `outsidePlanCount`가 0보다 크면 사용자가 계획 기간을 고칠 수 있도록 안내한다.
+- 학기 설정 API는 B 담당이다. PR에서 응답 필드 추가와 범위 밖 처리, 잠금 순서를 담당자 및 프론트 담당자와 검토한다. 내 유형은 B 담당 작업으로 이 변경에 포함하지 않는다. 선행 계획 PR #24 머지 후 최신 `main` 기준으로 변경분과 충돌을 확인한다.

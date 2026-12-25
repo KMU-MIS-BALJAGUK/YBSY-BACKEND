@@ -147,6 +147,17 @@ class PlanManagementControllerTest {
         mvc.perform(get("/plans/{id}", id).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.startWeek").value(2))
                 .andExpect(jsonPath("$.endWeek").value(3)).andExpect(jsonPath("$.startDate").value("2027-03-08"));
+
+        // 수정으로 저장한 날짜도 이후 개강일 변경에 따라 재계산된다.
+        mvc.perform(put("/semesters/current").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"semesterStart":"2027-03-08","midtermWeek":8,"finalWeek":15,"studyStyle":"steady",
+                         "monHours":1,"tueHours":0,"wedHours":0,"thuHours":0,"friHours":0,"satHours":0,"sunHours":0}
+                        """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.recalculatedPlanCount").value(1));
+        mvc.perform(get("/plans/{id}", id).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.startWeek").value(1))
+                .andExpect(jsonPath("$.endWeek").value(2)).andExpect(jsonPath("$.startDate").value("2027-03-08"));
     }
 
     @Test @DisplayName("일괄 등록 중 중복 제목이 있으면 앞에서 등록한 계획도 저장되지 않는다")
