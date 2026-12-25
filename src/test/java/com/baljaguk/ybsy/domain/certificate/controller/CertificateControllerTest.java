@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ class CertificateControllerTest {
     @Autowired private JwtTokenProvider tokens;
     @Autowired private UserRepository users;
     @Autowired private CertificateRepository certificates;
+    @Autowired private JdbcTemplate jdbc;
 
     private String auth;
     private Long me;
@@ -44,8 +46,9 @@ class CertificateControllerTest {
 
     @BeforeEach
     void setUp() {
-        me = users.save(User.ofGoogle("cert-me", "me@example.com")).getId();
-        other = users.save(User.ofGoogle("cert-other", "other@example.com")).getId();
+        String unique = UUID.randomUUID().toString();
+        me = users.save(User.ofGoogle("cert-me-" + unique, "me-" + unique + "@example.com")).getId();
+        other = users.save(User.ofGoogle("cert-other-" + unique, "other-" + unique + "@example.com")).getId();
         auth = "Bearer " + tokens.issue(me).value();
     }
 
@@ -79,6 +82,37 @@ class CertificateControllerTest {
                 .andExpect(jsonPath(myRow + ".name", contains("나")))
                 .andExpect(jsonPath(myRow + ".custom", contains(true)))
                 .andExpect(jsonPath("$[*].ownerId").doesNotHaveJsonPath());
+    }
+
+    @Test
+    @DisplayName("공용 일정의 날짜와 상태·출처가 다른 공용 데이터와 무관하게 검색된다")
+    void koreanHistory2027() throws Exception {
+        String fixtureName = "한국사 검증-" + UUID.randomUUID();
+        String[][] rounds = {
+                {"82", "2027-01-12", "2027-01-19", "2027-02-13"},
+                {"83", "2027-04-20", "2027-04-27", "2027-05-23"},
+                {"84", "2027-07-06", "2027-07-13", "2027-08-07"},
+                {"85", "2027-09-06", "2027-09-13", "2027-10-16"},
+                {"86", "2027-11-02", "2027-11-09", "2027-11-27"}
+        };
+        for (String[] round : rounds) {
+            jdbc.update("""
+                    INSERT INTO certificates (name, round, apply_start, apply_end, exam_date, prep_weeks,
+                        default_study_hours, source_url, owner_id, schedule_status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 4, 5, ?, NULL, 'VERIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    """, fixtureName, "제" + round[0] + "회", LocalDate.parse(round[1]), LocalDate.parse(round[2]),
+                    LocalDate.parse(round[3]), "https://www.historyexam.go.kr/pst/view.do?bbs=noti&pst_sno=1000030163");
+        }
+        for (String[] round : rounds) {
+            String row = "$[?(@.round == '제" + round[0] + "회' && @.custom == false)]";
+            mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", fixtureName))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(row + ".applyStart", contains(round[1])))
+                    .andExpect(jsonPath(row + ".applyEnd", contains(round[2])))
+                    .andExpect(jsonPath(row + ".examDate", contains(round[3])))
+                    .andExpect(jsonPath(row + ".scheduleStatus", contains("verified")))
+                    .andExpect(jsonPath(row + ".sourceUrl", contains("https://www.historyexam.go.kr/pst/view.do?bbs=noti&pst_sno=1000030163")));
+        }
     }
 
     @Test
