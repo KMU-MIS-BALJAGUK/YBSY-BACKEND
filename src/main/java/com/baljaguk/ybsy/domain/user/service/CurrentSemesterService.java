@@ -27,6 +27,14 @@ public class CurrentSemesterService {
         return findProfile(userId).getCurrentSemesterId();
     }
 
+    /** 쓰기 트랜잭션에서 학기 행보다 프로필을 먼저 잠근다. 첫 학기 지정 전에는 null을 반환한다. */
+    @Transactional
+    public Long getForUpdate(Long userId) {
+        return profileRepository.findLockedByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+                .getCurrentSemesterId();
+    }
+
     /** 지금 학기를 바꾼다. 그 학기가 이 사용자의 것인지는 부르는 쪽(SemesterService)이 먼저 확인한다. */
     @Transactional
     public void change(Long userId, Long semesterId) {
