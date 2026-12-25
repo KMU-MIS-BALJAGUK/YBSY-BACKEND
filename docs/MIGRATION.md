@@ -38,7 +38,7 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
-| 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 필수, 요일별 0~24·합계 1 이상, 시험 주차 1~16·중간 < 기말 (DTO + `Semester.changeSettings` + DB CHECK `chk_semesters_daily_hours_total`) (`SemesterService.updateCurrentSettings`) | 🟨 |
+| 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 변경 시 날짜 기반 계획 주차도 같은 트랜잭션에서 재계산 | 🟨 |
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
@@ -61,7 +61,7 @@
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
-| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | B·C 계약 필요 (`SemesterService.updateCurrentSettings` TODO) | ⬜ |
+| 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
 | 직접 추가 | insert 두 번 | `POST /certificates/custom` | 20개 제한, **한 트랜잭션** | ⬜ |
@@ -167,4 +167,11 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
 - `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍만 받는다. 날짜는 개강일부터 7일씩 16주 안에서 계산하며 원래 날짜를 보존한다. 개강일 없는 날짜 입력이나 역순은 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
-- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다. 개강일 변경 시 기존 날짜 기반 계획의 일괄 재계산은 별도 연동한다.
+- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다.
+
+### 개강일 변경 시 계획 주차 재계산
+
+- `PUT /semesters/current`는 프로필 → 현재 학기 순서로 잠그고, 개강일이 바뀌면 `PlanWeekRecalculationService`를 같은 트랜잭션에서 호출한다. C의 계획 생성·수정과 학기 전환이 같은 순서의 잠금을 사용해야 한다. 실패하면 학기 설정과 계획 변경이 모두 롤백된다.
+- 날짜 기반 계획만 재계산한다. 개강일부터 7일이 1주차이며, 일부만 학기와 겹치면 1~16주로 제한한다. 전부 학기 밖이면 날짜와 기존 주차를 보존한다. 주차로 지정한 계획과 다른 사용자의 계획은 바꾸지 않는다.
+- 학기 설정 응답에는 기존 학기 필드와 함께 `recalculatedPlanCount`(주차 변경 건수), `outsidePlanCount`(학기 밖이라 유지한 건수)를 추가한다. 개강일이 같으면 두 값은 0이다. 프론트는 `outsidePlanCount`가 0보다 크면 사용자가 계획 기간을 고칠 수 있도록 안내한다.
+- 학기 설정 API는 B 담당이다. PR에서 응답 필드 추가와 범위 밖 처리, 잠금 순서를 담당자 및 프론트 담당자와 검토한다. 내 유형은 B 담당 작업으로 이 변경에 포함하지 않는다. 선행 계획 PR #24 머지 후 최신 `main` 기준으로 변경분과 충돌을 확인한다.

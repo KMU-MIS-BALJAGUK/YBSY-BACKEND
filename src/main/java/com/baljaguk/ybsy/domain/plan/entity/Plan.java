@@ -91,6 +91,12 @@ public class Plan extends BaseTimeEntity {
         return plan;
     }
 
+    /** 원래 날짜는 유지하며 학기 설정 변경에 따른 주차만 바꾼다. */
+    public void recalculateWeeks(int startWeek, int endWeek) {
+        if (period.startDate() == null || period.endDate() == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        this.period = new PlanPeriod(startWeek, endWeek, period.startDate(), period.endDate());
+    }
+
     public List<Integer> studyDays() {
         return IntStream.rangeClosed(0, 6).filter(day -> (dayMask & (1 << day)) != 0).boxed().toList();
     }
