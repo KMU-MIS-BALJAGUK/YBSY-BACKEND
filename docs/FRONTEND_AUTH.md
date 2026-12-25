@@ -252,7 +252,8 @@ await api("/me", {
 **`GET /me` 의 `onboardingCompleted` 하나만 보면 된다.** `false` 면 `/onboarding` 으로 보낸다.
 서버가 1차의 `isOnboardingDone` 과 같은 규칙으로 정한다: 개인정보 동의 + 지금 학기의 개강일 + 요일별 시간. 새 학기로 바꾸면 다시 `false` 가 될 수 있다.
 
-온보딩 저장은 두 번 부른다. 하나만 성공해도 `onboardingCompleted` 가 `false` 로 남아 온보딩으로 돌아오므로, 다시 저장하면 된다.
+처음 온보딩은 두 번 부른다. 둘 중 하나만 성공하면 `onboardingCompleted` 가 `false` 로 남아 온보딩으로 돌아오므로, 다시 저장하면 된다.
+이미 동의한 사용자(`privacyAgreedAt` 이 있음)가 새 학기를 설정할 때는 1번만 성공해도 `true` 가 된다. 2번은 부르지 않아도 된다.
 
 1. `PUT /semesters/current` : 학기 설정 (개강일, 시험 주차, 공부 성향, `monHours`~`sunHours`)
 2. `PATCH /me` : `{ "privacyAgreed": true }`. 응답의 `onboardingCompleted` 가 `true` 면 끝
