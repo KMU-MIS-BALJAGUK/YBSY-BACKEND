@@ -39,7 +39,7 @@
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
 | 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 필수, 요일별 0~24·합계 1 이상, 시험 주차 1~16·중간 < 기말 (DTO + `Semester.changeSettings` + DB CHECK `chk_semesters_daily_hours_total`) (`SemesterService.updateCurrentSettings`) | 🟨 |
-| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). ⚠️ 빈 학기 판단은 지금 개강일만 봄: plans·user_certificates·study_logs 를 만드는 PR 에서 `SemesterService.isEmptyDraft` 에 "데이터 없음" 조건 필수 추가 | 🟨 |
+| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
 | 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
@@ -55,8 +55,9 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
-| 계획 목록 / 하나 | `from('plans').select` | `GET /plans`, `GET /plans/{id}` | 지금 학기만 | ⬜ |
-| 계획 추가 | count 확인 후 insert | `POST /plans` | 학기당 30개, semester_id 자동 | ⬜ |
+| 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열 (#23) | ✅ |
+| 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | ⬜ |
+| 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한 포함 | ⬜ |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}` | | ⬜ |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 CASCADE | ⬜ |
@@ -98,8 +99,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `profiles` | `profiles` | A | 학기 설정 칸 없음(학기 설정은 `semesters`에만, PR #5 합의). `current_semester_id`는 B 마이그레이션(`V202611292142__create_semesters`)에서 추가, FK `ON DELETE SET NULL` |
 | `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산. `study_style`은 원본처럼 NOT NULL 기본값 `STEADY`(JSON은 소문자 `steady`·`normal`·`cram`) |
 | `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
-| `plans` | `plans` | C | CHECK 제약 다수 → DB 제약 + DTO 검증. `study_days[]` → 별도 표현 |
 | `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
+| `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
 | `user_certificates` | `user_certificates` | C | 복합 PK(user, certificate, semester) |
 | `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
@@ -126,12 +127,12 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
-| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | 각 Service 에서 `CurrentSemesterService.get` (plans·user_certificates·study_logs 테이블 PR 에서) | B·C | ⬜ |
+| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 자격증·기록은 각 PR에서 연동 | B·C | 🟨 |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
 | `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
-| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService` | C | ⬜ |
+| `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService.create` 학기 행 잠금 후 집계, 409 `PLAN_LIMIT_EXCEEDED` | C | ✅ |
 | `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | ⬜ |
 | `enforce_own_certificate_limit` | 직접 추가 자격증 20개 | `CertificateService` | C | ⬜ |
 | `set_updated_at` | 수정 시각 | `BaseTimeEntity` (JPA Auditing) | 공통 | ✅ |
@@ -156,3 +157,14 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 일정 상태는 `scheduleStatus`로 전달한다. `verified`는 공식 공고의 접수 기간과 단일 시험일을 대조한 회차, `unverified`는 확인이 끝나지 않은 회차, `estimated`는 원본에 예상 일정으로 명시된 회차다. DB에는 기존 대문자 enum을 유지하고 JSON에서만 소문자를 사용한다.
 - 프론트는 `unverified`를 “공식 일정 확인 필요”, `estimated`를 “예상 일정 · 공식 확인 필요”로 표시하고 확정 D-day나 접수 가능 여부를 단정하지 않는다. 상태가 없어도 미확인으로 취급한다. 프론트가 이 상태를 처리하기 전에는 반환된 날짜만으로 접수 상태나 확정 D-day를 표시하면 안 된다. 회차 선택 API 구현 시 서버 측 정책도 정해야 한다. 직접 추가 회차는 사용자가 입력한 날짜를 반환하되 미확인으로 표시한다.
 - 2026년 기사 3회 4건은 전체 시험 기간은 확인했지만 개인 시험일이 확정된 것이 아니므로 `unverified`다. 2027년 예정 회차는 `estimated`다. 공식 공고 대조와 상태 갱신 전에는 미확인 회차를 확정 일정으로 사용하지 않는다.
+
+### #23 계획 목록과 단건 등록 연동
+
+- 인증된 사용자만 호출한다. 사용자와 학기 ID는 서버가 선택한다. `SemesterService.currentForPlans`와 `lockCurrentForPlans`는 소유한 현재 학기를 반환하며 없으면 404 `SEMESTER_NOT_FOUND`다.
+- `GET /plans`는 목록이 없으면 200과 빈 배열을 반환한다. `POST /plans`는 생성한 계획 한 건을 201로 반환한다.
+- 제목은 앞뒤 공백을 제거한 1~30자다. 같은 사용자·학기에서 중복되면 409 `PLAN_TITLE_DUPLICATED`다. 주당 시간은 0.5~60시간을 0.5 단위로 받는다. 학점·주차·요일은 JSON 정수만 허용하며 소수나 문자열은 400 `INVALID_INPUT`으로 거절한다.
+- `type`은 class, activity, project 중 하나다. `priority`는 high, normal, low 중 하나다. `loadLevel`은 low, normal, high, custom이며 생략 또는 null이면 normal이다. `studyDays`는 월=0~일=6의 중복 없는 배열이다.
+- 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
+- `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍만 받는다. 날짜는 개강일부터 7일씩 16주 안에서 계산하며 원래 날짜를 보존한다. 개강일 없는 날짜 입력이나 역순은 400 `PLAN_INVALID_PERIOD`다.
+- 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
+- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다. 개강일 변경 시 기존 날짜 기반 계획의 일괄 재계산은 별도 연동한다.
