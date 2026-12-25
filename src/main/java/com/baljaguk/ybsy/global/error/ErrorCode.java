@@ -33,6 +33,12 @@ public enum ErrorCode {
     // 사용자 · 프로필 (A)
     USER_DEMO_ACCOUNT_CANNOT_DELETE(HttpStatus.FORBIDDEN, "데모 계정은 탈퇴할 수 없습니다. 설정의 데이터 초기화를 이용해 주세요."), // 원본 P0040
 
+    // 계획 (C)
+    PLAN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "학기당 계획은 최대 30개까지 등록할 수 있습니다."), // P0030
+    PLAN_TITLE_DUPLICATED(HttpStatus.CONFLICT, "이번 학기에 같은 제목의 계획이 있습니다."),
+    PLAN_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "1~16주차 안에서 시작과 끝을 주차 또는 날짜로 입력하세요."),
+    PLAN_INVALID_CLASS_OPTION(HttpStatus.BAD_REQUEST, "수업 학점과 시험 옵션을 확인하세요."),
+
     // 학기 (B)
     SEMESTER_NOT_FOUND(HttpStatus.NOT_FOUND, "학기를 찾을 수 없습니다."); // 원본 P0041. 남의 학기도 존재를 드러내지 않으려고 404
 
