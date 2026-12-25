@@ -30,6 +30,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     int deleteByTokenHash(@Param("tokenHash") String tokenHash);
 
     /**
+     * 만료된 토큰을 지운다. 폐기됐지만 아직 만료 전인 토큰은 남긴다. 그 토큰이 다시 오면 탈취로 감지해야 하기 때문이다.
+     *
+     * @return 지운 토큰 수
+     */
+    @Modifying
+    @Query("DELETE FROM RefreshToken t WHERE t.expiresAt < :now")
+    int deleteAllExpired(@Param("now") Instant now);
+
+    /**
      * 한 사용자의 아직 살아 있는 토큰을 모두 폐기한다.
      * 이미 폐기된 토큰이 다시 쓰이면(탈취 의심) 그 사용자의 모든 기기를 로그아웃시킬 때 쓴다.
      * 토큰을 하나씩 읽어 revoke() 하는 대신 UPDATE 한 번으로 처리하려고 JPQL 로 직접 쓴다.

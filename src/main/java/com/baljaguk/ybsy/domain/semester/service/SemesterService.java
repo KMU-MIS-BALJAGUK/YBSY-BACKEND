@@ -65,6 +65,16 @@ public class SemesterService {
     }
 
     /**
+     * 지금 학기의 설정(개강일·요일별 시간)을 마쳤는지. A 의 {@code GET /me} 가 온보딩 완료 여부를 정할 때 쓴다 (FR-01-11).
+     * 지금 학기가 없으면 false.
+     */
+    public boolean isCurrentReady(Long userId) {
+        Long currentId = currentSemesterService.get(userId);
+        return currentId != null
+                && semesterRepository.findByIdAndUserId(currentId, userId).filter(Semester::isReady).isPresent();
+    }
+
+    /**
      * 학기 목록 (GET /semesters). 개강일 순, 설정 중인 학기는 맨 뒤.
      * 지금 보고 있는 학기에 {@code current = true} 를 붙여, 프론트가 /me 를 따로 부르지 않아도 고른 학기를 표시할 수 있게 한다.
      */

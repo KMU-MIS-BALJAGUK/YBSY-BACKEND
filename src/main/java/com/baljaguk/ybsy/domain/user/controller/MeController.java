@@ -28,7 +28,7 @@ public class MeController {
     private final UserService userService;
     private final RefreshTokenCookies refreshTokenCookies;
 
-    @Operation(summary = "내 정보 조회", description = "privacyAgreedAt 이 null 이면 온보딩(동의)이 필요하다.")
+    @Operation(summary = "내 정보 조회", description = "onboardingCompleted 가 false 면 온보딩이 필요하다.")
     @GetMapping
     public MeResponse getMe(@Parameter(hidden = true) @CurrentUserId Long userId) {
         return userService.getMe(userId);
