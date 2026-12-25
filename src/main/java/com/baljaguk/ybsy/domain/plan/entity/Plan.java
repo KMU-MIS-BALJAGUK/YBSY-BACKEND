@@ -91,6 +91,18 @@ public class Plan extends BaseTimeEntity {
         return plan;
     }
 
+    /** 생성과 동일한 불변식으로 수정하고 식별자와 중단 상태는 보존한다. */
+    public void revise(String title, PlanType type, Integer credits, PlanLoadLevel loadLevel, PlanPeriod period,
+                       BigDecimal hours, PlanPriority priority, boolean noExam, ExamOnly examOnly, List<Integer> days) {
+        Plan valid = create(userId, semesterId, title, type, credits, loadLevel, period, hours, priority, noExam, examOnly, days);
+        this.title = valid.title; this.type = valid.type; this.credits = valid.credits;
+        this.loadLevel = valid.loadLevel; this.period = valid.period; this.hoursPerWeek = valid.hoursPerWeek;
+        this.priority = valid.priority; this.noExam = valid.noExam; this.examOnly = valid.examOnly; this.dayMask = valid.dayMask;
+    }
+
+    public void stop(Instant now) { if (stoppedAt == null) stoppedAt = now; }
+    public void restart() { stoppedAt = null; }
+
     public List<Integer> studyDays() {
         return IntStream.rangeClosed(0, 6).filter(day -> (dayMask & (1 << day)) != 0).boxed().toList();
     }
