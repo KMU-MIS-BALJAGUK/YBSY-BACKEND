@@ -23,7 +23,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 public record PlanUpdateRequest(
         @Size(max = 30) String title,
         PlanType type,
-        JsonNode credits,
+        @Schema(implementation = Integer.class, format = "int32", minimum = "1", maximum = "12", nullable = true, description = "수업 학점. 생략은 유지, null은 해제") JsonNode credits,
         PlanLoadLevel loadLevel,
         @Min(1) @Max(16) @JsonDeserialize(using = PlanIntegerDeserializer.class) Integer startWeek,
         @Min(1) @Max(16) @JsonDeserialize(using = PlanIntegerDeserializer.class) Integer endWeek,
@@ -33,9 +33,10 @@ public record PlanUpdateRequest(
         PlanPriority priority,
         @Null(message = "내 유형 연동 전에는 유형 ID를 지정할 수 없습니다.") Long categoryId,
         Boolean noExam,
-        JsonNode examOnly,
-        @Schema(description = "월=0~일=6. 생략하면 유지하고 null 또는 빈 배열은 전체 해제합니다.", type = "array", example = "[0,6]", nullable = true)
+        @Schema(type = "string", allowableValues = {"midterm", "final"}, nullable = true, description = "한 시험만 응시. 생략은 유지, null은 해제") JsonNode examOnly,
+        @Schema(implementation = Integer[].class, description = "월=0~일=6. 생략하면 유지하고 null 또는 빈 배열은 전체 해제합니다.", nullable = true)
         JsonNode studyDays) {
+    @Schema(hidden = true)
     @AssertTrue(message = "주당 시간은 0.5시간 단위로 입력하세요.")
     public boolean isHoursStepValid() {
         return hoursPerWeek == null || Plan.isHalfHourIncrement(hoursPerWeek);

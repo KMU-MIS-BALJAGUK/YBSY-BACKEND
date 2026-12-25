@@ -261,4 +261,35 @@ class PlanManagementControllerTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$[0].startDate").value("2027-03-01"))
                 .andExpect(jsonPath("$[0].endWeek").value(8));
     }
+
+    @Test @DisplayName("단건 등록과 수정은 일치하는 날짜·주차와 학기에 일부 걸친 날짜를 받는다")
+    void singleCreateAndUpdateWithClippedDates() throws Exception {
+        mvc.perform(put("/semesters/current").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"semesterStart":"2027-03-01","midtermWeek":8,"finalWeek":15,"studyStyle":"steady",
+                         "monHours":1,"tueHours":0,"wedHours":0,"thuHours":0,"friHours":0,"satHours":0,"sunHours":0}
+                        """)).andExpect(status().isOk());
+        String body = PLAN.replace("\"endWeek\":8", "\"endWeek\":8,\"startDate\":\"2027-02-25\",\"endDate\":\"2027-04-25\"");
+        mvc.perform(post("/plans").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.startWeek").value(1))
+                .andExpect(jsonPath("$.startDate").value("2027-02-25"));
+        Long id = plans.findAllByUserIdAndSemesterIdOrderByTypeAscPeriodStartWeekAscIdAsc(userId, semesterId).getFirst().getId();
+        mvc.perform(patch("/plans/{id}", id).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"startDate\":\"2027-02-25\",\"endDate\":\"2027-04-25\",\"startWeek\":1,\"endWeek\":8}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.startWeek").value(1));
+        mvc.perform(post("/plans").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("수학", "불일치").replace("\"endWeek\":8", "\"endWeek\":7")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PLAN_INVALID_PERIOD"));
+    }
+
+    @Test @DisplayName("계획 수정 Swagger는 실제 입력 형식만 노출한다")
+    void updateSwaggerSchema() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.PlanUpdateRequest.properties.credits.type", org.hamcrest.Matchers.hasItem("integer")))
+                .andExpect(jsonPath("$.components.schemas.PlanUpdateRequest.properties.examOnly.type", org.hamcrest.Matchers.hasItem("string")))
+                .andExpect(jsonPath("$.components.schemas.PlanUpdateRequest.properties.studyDays.type", org.hamcrest.Matchers.hasItem("array")))
+                .andExpect(jsonPath("$.components.schemas.PlanUpdateRequest.properties.studyDays.items.type").value("integer"))
+                .andExpect(jsonPath("$.components.schemas.PlanUpdateRequest.properties.hoursStepValid").doesNotExist());
+    }
 }

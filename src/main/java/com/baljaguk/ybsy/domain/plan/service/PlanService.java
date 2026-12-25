@@ -7,7 +7,6 @@ import com.baljaguk.ybsy.domain.plan.entity.ExamOnly;
 import com.baljaguk.ybsy.domain.plan.entity.PlanType;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import tools.jackson.databind.JsonNode;
 import com.baljaguk.ybsy.domain.plan.dto.PlanResponse;
@@ -41,10 +40,10 @@ public class PlanService {
     // MySQL 기본 격리 수준에서는 잠금 전에 프로필을 읽은 시점의 개수가 보일 수 있다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PlanResponse create(Long userId, PlanCreateRequest request) {
-        return create(userId, request, false);
+        return createPlan(userId, request);
     }
 
-    private PlanResponse create(Long userId, PlanCreateRequest request, boolean allowMatchingWeeksAndDates) {
+    private PlanResponse createPlan(Long userId, PlanCreateRequest request) {
         var semester = semesterService.lockCurrentForPlans(userId);
         Long semesterId = semester.id();
         if (planRepository.countByUserIdAndSemesterId(userId, semesterId) >= MAX_PLANS) {
@@ -55,10 +54,8 @@ public class PlanService {
         }
         if (request.categoryId() != null) throw new BusinessException(ErrorCode.INVALID_INPUT);
 
-        PlanPeriod period = allowMatchingWeeksAndDates
-                ? resolvePeriod(semester.semesterStart(), request.startWeek(), request.endWeek(), request.startDate(), request.endDate())
-                : PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(),
-                        request.endWeek(), request.startDate(), request.endDate());
+        PlanPeriod period = PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(),
+                request.endWeek(), request.startDate(), request.endDate());
         Plan plan = Plan.create(userId, semesterId, request.title(), request.type(), request.credits(),
                 request.loadLevel(), period, request.hoursPerWeek(), request.priority(), request.noExam(),
                 request.examOnly(), request.studyDays());
@@ -76,7 +73,7 @@ public class PlanService {
             throw new BusinessException(ErrorCode.PLAN_LIMIT_EXCEEDED);
         }
         List<PlanResponse> result = new ArrayList<>();
-        for (PlanCreateRequest plan : request.plans()) result.add(create(userId, plan, true));
+        for (PlanCreateRequest plan : request.plans()) result.add(createPlan(userId, plan));
         return result;
     }
 
@@ -93,27 +90,13 @@ public class PlanService {
         boolean noExam = request.noExam() == null ? (type == PlanType.CLASS && plan.isNoExam()) : request.noExam();
         ExamOnly examOnly = request.examOnly() == null ? (type == PlanType.CLASS && !noExam ? plan.getExamOnly() : null) : exam(request.examOnly());
         boolean periodChanged = request.startWeek() != null || request.endWeek() != null || request.startDate() != null || request.endDate() != null;
-        PlanPeriod period = periodChanged ? resolvePeriod(semester.semesterStart(), request.startWeek(), request.endWeek(),
+        PlanPeriod period = periodChanged ? PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(), request.endWeek(),
                 request.startDate(), request.endDate()) : plan.getPeriod();
         plan.revise(title, type, credits, request.loadLevel() == null ? plan.getLoadLevel() : request.loadLevel(), period,
                 request.hoursPerWeek() == null ? plan.getHoursPerWeek() : request.hoursPerWeek(),
                 request.priority() == null ? plan.getPriority() : request.priority(), noExam, examOnly,
                 request.studyDays() == null ? plan.studyDays() : request.studyDayValues());
         return PlanResponse.from(plan);
-    }
-
-    private PlanPeriod resolvePeriod(LocalDate semesterStart, Integer startWeek, Integer endWeek,
-                                     LocalDate startDate, LocalDate endDate) {
-        if (startDate == null && endDate == null) {
-            return PlanWeekCalculator.resolve(semesterStart, startWeek, endWeek, null, null);
-        }
-        PlanPeriod period = PlanWeekCalculator.resolve(semesterStart, null, null, startDate, endDate);
-        boolean hasWeeks = startWeek != null || endWeek != null;
-        if (hasWeeks && (!Integer.valueOf(period.startWeek()).equals(startWeek)
-                || !Integer.valueOf(period.endWeek()).equals(endWeek))) {
-            throw new BusinessException(ErrorCode.PLAN_INVALID_PERIOD);
-        }
-        return period;
     }
 
     private Integer credits(JsonNode node) {

@@ -4,7 +4,6 @@ import com.baljaguk.ybsy.domain.plan.entity.Plan;
 import com.baljaguk.ybsy.domain.plan.entity.PlanPeriod;
 import com.baljaguk.ybsy.domain.plan.repository.PlanRepository;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,14 +26,13 @@ public class PlanWeekRecalculationService {
         for (Plan plan : plans.findAllByUserIdAndSemesterIdOrderByTypeAscPeriodStartWeekAscIdAsc(userId, semesterId)) {
             PlanPeriod period = plan.getPeriod();
             if (period.startDate() == null) continue;
-            long first = Math.floorDiv(ChronoUnit.DAYS.between(semesterStart, period.startDate()), 7) + 1;
-            long last = Math.floorDiv(ChronoUnit.DAYS.between(semesterStart, period.endDate()), 7) + 1;
-            if (last < 1 || first > 16) {
+            var recalculated = PlanWeekCalculator.intersect(semesterStart, period.startDate(), period.endDate());
+            if (recalculated.isEmpty()) {
                 outside++;
                 continue;
             }
-            int from = (int) Math.max(1, first);
-            int to = (int) Math.min(16, last);
+            int from = recalculated.get().startWeek();
+            int to = recalculated.get().endWeek();
             if (period.startWeek() != from || period.endWeek() != to) {
                 plan.recalculateWeeks(from, to);
                 changed++;
