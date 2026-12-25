@@ -10,6 +10,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -105,6 +107,12 @@ public class Semester extends BaseTimeEntity {
     /** 개강일을 정했는지. 정하지 않은 학기는 온보딩(설정) 중인 학기다. */
     public boolean hasStartDate() {
         return semesterStart != null;
+    }
+
+    /** 온보딩에 필요한 학기 설정(개강일 + 요일별 시간)을 마쳤는지 (원본 calc.ts isSemesterReady). */
+    public boolean isReady() {
+        return hasStartDate() && Stream.of(monHours, tueHours, wedHours, thuHours, friHours, satHours, sunHours)
+                .allMatch(Objects::nonNull);
     }
 
     /**
