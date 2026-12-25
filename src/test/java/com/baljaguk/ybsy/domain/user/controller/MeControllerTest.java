@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -83,6 +84,34 @@ class MeControllerTest {
         mockMvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("동의와 학기 설정을 모두 마쳐야 onboardingCompleted 가 true 다")
+    void onboardingCompleted() throws Exception {
+        // given: 가입 직후 (학기는 있지만 설정 전)
+        User me = userService.findOrCreateGoogleUser("sub-1", "me@gmail.com", "박승수");
+        call(get("/me"), me).andExpect(jsonPath("$.onboardingCompleted").value(false));
+
+        // when: 학기 설정만 저장 → 아직 false
+        saveSemesterSettings(me);
+        call(get("/me"), me).andExpect(jsonPath("$.onboardingCompleted").value(false));
+
+        // then: 동의까지 하면 true (PATCH 응답에서 바로 보인다)
+        patchMe(me, """
+                {"privacyAgreed":true}""").andExpect(jsonPath("$.onboardingCompleted").value(true));
+        call(get("/me"), me).andExpect(jsonPath("$.onboardingCompleted").value(true));
+    }
+
+    @Test
+    @DisplayName("동의만 하고 학기 설정을 안 했으면 onboardingCompleted 는 false 다. 남이 설정을 마쳐도 영향이 없다")
+    void onboardingNeedsMySemester() throws Exception {
+        User me = userService.findOrCreateGoogleUser("sub-1", "me@gmail.com", "박승수");
+        User other = userService.findOrCreateGoogleUser("sub-2", "other@gmail.com", "다른 사람");
+        saveSemesterSettings(other);
+
+        patchMe(me, """
+                {"privacyAgreed":true}""").andExpect(jsonPath("$.onboardingCompleted").value(false));
     }
 
     // ── PATCH /me ────────────────────────────────────────
@@ -247,6 +276,13 @@ class MeControllerTest {
 
     private ResultActions patchMe(User as, String json) throws Exception {
         return call(patch("/me").contentType(MediaType.APPLICATION_JSON).content(json), as);
+    }
+
+    private void saveSemesterSettings(User as) throws Exception {
+        call(put("/semesters/current").contentType(MediaType.APPLICATION_JSON).content("""
+                {"semesterStart":"2026-09-01","midtermWeek":8,"finalWeek":15,"studyStyle":"steady",
+                 "monHours":6,"tueHours":6,"wedHours":6,"thuHours":6,"friHours":6,"satHours":10,"sunHours":10}"""), as)
+                .andExpect(status().isOk());
     }
 
     private Profile profileOf(User user) {

@@ -31,6 +31,27 @@ class RefreshTokenRepositoryTest {
     private UserRepository userRepository;
 
     @Test
+    @DisplayName("만료된 토큰만 지우고, 폐기됐어도 만료 전인 토큰은 재사용 감지를 위해 남긴다")
+    void deleteAllExpired() {
+        // given
+        User user = userRepository.save(User.ofGoogle("sub-1", "a@example.com"));
+        refreshTokenRepository.save(RefreshToken.issue(user, "expired", NOW.minusSeconds(1)));
+        refreshTokenRepository.save(RefreshToken.issue(user, "alive", NOW.plusSeconds(1)));
+        RefreshToken revoked = RefreshToken.issue(user, "revoked", NOW.plusSeconds(1));
+        revoked.revoke(NOW.minusSeconds(10));
+        refreshTokenRepository.save(revoked);
+
+        // when
+        int deleted = refreshTokenRepository.deleteAllExpired(NOW);
+
+        // then
+        assertThat(deleted).isEqualTo(1);
+        assertThat(refreshTokenRepository.findByTokenHash("expired")).isEmpty();
+        assertThat(refreshTokenRepository.findByTokenHash("alive")).isPresent();
+        assertThat(refreshTokenRepository.findByTokenHash("revoked")).isPresent();
+    }
+
+    @Test
     @DisplayName("해시로 저장한 토큰을 같은 해시로 찾을 수 있다")
     void findByTokenHash() {
         // given

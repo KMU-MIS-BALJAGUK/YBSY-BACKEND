@@ -29,11 +29,11 @@ public class UserService {
     @Transactional(readOnly = true)
     public MeResponse getMe(Long userId) {
         User user = findUser(userId);
-        return MeResponse.of(user, findProfile(userId));
+        return MeResponse.of(user, findProfile(userId), semesterService.isCurrentReady(userId));
     }
 
     /**
-     * PATCH /me (FR-02, FR-09-1). 보낸 칸만 바꾼다.
+     * PATCH /me (FR-02, FR-09-1). 보낸 칸만 바꾼다. 학기 설정은 B 의 PUT /semesters/current 가 맡는다.
      * 동의 시각은 화면이 보낸 시각이 아니라 서버 시각으로, 처음 한 번만 기록한다 (원본 stamp_privacy_agreed_at 트리거).
      */
     @Transactional
@@ -47,8 +47,7 @@ public class UserService {
         if (Boolean.TRUE.equals(request.privacyAgreed())) {
             profile.agreePrivacy(clock.instant());
         }
-        // TODO(B 와 계약): 학기 설정(개강일·주당 시간 등) 변경은 SemesterService 에 위임한다 (FR-02-3~5).
-        return MeResponse.of(user, profile);
+        return MeResponse.of(user, profile, semesterService.isCurrentReady(userId));
     }
 
     /**
