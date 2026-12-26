@@ -39,14 +39,14 @@
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
 | 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 변경 시 날짜 기반 계획 주차도 같은 트랜잭션에서 재계산 | 🟨 |
-| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
+| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일·계획·기록이 모두 없을 때만 삭제. user_certificates 추가 시 고른 자격증도 확인 필요 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
 | 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
 | 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자 | ⬜ |
-| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
-| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
-| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
+| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 본인·지금 학기만, 날짜순. `from`·`to`는 각각 생략 가능, 둘 다 없으면 학기 전체 (`StudyLogService.list`) (#43) | 🟨 |
+| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄. 학기 행을 잠그고 조회 후 저장 (`StudyLogService.save`). 계획은 본인·지금 학기 것, 자격증은 공용·본인 것만 (#43) | 🟨 |
+| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | 본인·지금 학기만, 그 외 404 (#43) | 🟨 |
 | AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종, 저장 안 함, 프롬프트 인젝션 가드 | ⬜ |
 | AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회, UPSERT +1 | ⬜ |
 
@@ -60,7 +60,7 @@
 | 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart` | 본인·지금 학기만 | 🟨 |
-| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
+| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 함께 삭제 (`study_logs.plan_id` CASCADE) | 🟨 |
 | 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | ⬜ |
@@ -102,7 +102,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
 | `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
 | `user_certificates` | `user_certificates` | C | 복합 PK(user, certificate, semester) |
-| `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
+| `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 원본 `date` → `study_date`(응답은 `date`). `UNIQUE NULLS NOT DISTINCT` → 계획용·자격증용 UNIQUE 두 개. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
 
 ### PostgreSQL → MySQL 타입
@@ -127,7 +127,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
-| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 자격증·기록은 각 PR에서 연동 | B·C | 🟨 |
+| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 기록도 같은 방식 (`StudyLogService.save`). 자격증은 해당 PR에서 연동 | B·C | 🟨 |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
 | `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
