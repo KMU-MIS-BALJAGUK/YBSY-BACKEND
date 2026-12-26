@@ -42,7 +42,7 @@
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
-| 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
+| 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | `SemesterImportService` 한 트랜잭션. 파일은 원본 형식(v1) 그대로 받음. `custom`은 내 유형 전까지 `activity`. 원본과 달리 제목이 겹치면 전체 거절 | 🟨 |
 | 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자 | ⬜ |
 | 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
 | 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |

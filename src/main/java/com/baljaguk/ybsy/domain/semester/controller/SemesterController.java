@@ -1,8 +1,11 @@
 package com.baljaguk.ybsy.domain.semester.controller;
 
+import com.baljaguk.ybsy.domain.semester.dto.SemesterImportRequest;
+import com.baljaguk.ybsy.domain.semester.dto.SemesterImportResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsResponse;
+import com.baljaguk.ybsy.domain.semester.service.SemesterImportService;
 import com.baljaguk.ybsy.domain.semester.service.SemesterService;
 import com.baljaguk.ybsy.global.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SemesterController {
 
     private final SemesterService semesterService;
+    private final SemesterImportService semesterImportService;
 
     @Operation(
             summary = "내 학기 목록",
@@ -48,6 +52,20 @@ public class SemesterController {
     public SemesterSettingsResponse updateCurrentSettings(@Parameter(hidden = true) @CurrentUserId Long userId,
                                                   @Valid @RequestBody SemesterSettingsRequest request) {
         return semesterService.updateCurrentSettings(userId, request);
+    }
+
+    @Operation(
+            summary = "학기 파일 불러오기",
+            description = """
+                    회고 화면에서 내려받은 .json 내용을 file 에 그대로 넣어 보낸다. 파일의 계획을 지금 학기에 추가하고, 있던 계획은 지우지 않는다.
+                    날짜는 비우고 주차만 옮긴다. custom 계획은 내 유형이 생기기 전까지 activity 로 들어간다.
+                    withSettings 가 true 면 시험 주차와 요일별 시간(파일에 있을 때)도 바꾼다. 개강일·공부 성향은 그대로다.
+                    하나라도 실패하면 아무것도 저장하지 않는다.
+                    오류: 400 INVALID_INPUT(파일 형식) · 409 PLAN_LIMIT_EXCEEDED(합쳐서 30개 초과) · 409 PLAN_TITLE_DUPLICATED(같은 제목).""")
+    @PostMapping("/current/import")
+    public SemesterImportResponse importFile(@Parameter(hidden = true) @CurrentUserId Long userId,
+                                             @Valid @RequestBody SemesterImportRequest request) {
+        return semesterImportService.importFile(userId, request);
     }
 
     @Operation(

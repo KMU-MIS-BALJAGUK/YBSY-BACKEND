@@ -5,6 +5,7 @@ import com.baljaguk.ybsy.domain.plan.service.PlanWeekRecalculationService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsResponse;
+import com.baljaguk.ybsy.domain.semester.entity.DailyHours;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
@@ -133,6 +134,12 @@ public class SemesterService {
         var result = startChanged ? planWeeks.recalculate(userId, current.getId(), request.semesterStart())
                 : PlanWeekRecalculationService.Result.unchanged();
         return SemesterSettingsResponse.of(current, result);
+    }
+
+    /** 학기 파일의 시험 주차·요일별 시간을 지금 학기에 넣는다. 개강일이 그대로라 계획 주차는 다시 계산하지 않는다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void applyImportedSettings(Long userId, int midtermWeek, int finalWeek, DailyHours dailyHours) {
+        findCurrent(userId, true).applyImportedSettings(midtermWeek, finalWeek, dailyHours);
     }
 
     /** 계획 목록은 현재 학기가 본인 소유인지 확인한 후 조회한다. */
