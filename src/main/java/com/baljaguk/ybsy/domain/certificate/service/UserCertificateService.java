@@ -33,9 +33,7 @@ public class UserCertificateService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserCertificateResponse create(Long userId, UserCertificateCreateRequest request) {
         Long semesterId = semesters.lockCurrentForPlans(userId).id();
-        Certificate certificate = certificates.findById(request.certificateId())
-                .filter(c -> !c.isCustom() || userId.equals(c.getOwnerId()))
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        Certificate certificate = visibleCertificate(userId, request.certificateId());
         boolean equivalentPublicRound = !certificate.isCustom()
                 && certificate.getName().equals("정보처리기사")
                 && (certificate.getRound().equals("2027년 정기 1회 필기")
@@ -45,14 +43,38 @@ public class UserCertificateService {
             throw new BusinessException(ErrorCode.CERTIFICATE_ALREADY_SELECTED);
         }
         // 개인 회차는 이미 접수했을 수 있고, 미확인 공용 날짜로는 마감을 단정하지 않는다.
-        if (!certificate.isCustom() && certificate.isRegistrationVerified()
-                && certificate.getApplyEnd().isBefore(LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))))) {
-            throw new BusinessException(ErrorCode.CERTIFICATE_REGISTRATION_CLOSED);
-        }
+        checkPublicRegistration(certificate);
         UserCertificate selection = UserCertificate.create(userId, semesterId, certificate,
                 request.prepWeeks() == null ? certificate.getPrepWeeks() : request.prepWeeks(),
                 request.studyHours() == null ? certificate.getDefaultStudyHours() : request.studyHours());
         return UserCertificateResponse.from(selections.save(selection));
+    }
+
+    /** 원본 온보딩은 이미 선택한 회차의 준비 기간과 학습 시간을 갱신한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserCertificateResponse saveForOnboarding(Long userId, Long certificateId, int weeks, java.math.BigDecimal hours) {
+        Long semesterId = semesters.lockCurrentForPlans(userId).id();
+        Certificate certificate = visibleCertificate(userId, certificateId);
+        checkPublicRegistration(certificate);
+        var existing = selections.findByUserIdAndSemesterIdAndCertificateId(userId, semesterId, certificateId);
+        if (existing.isPresent()) {
+            existing.get().change(weeks, hours);
+            return UserCertificateResponse.from(existing.get());
+        }
+        return create(userId, new UserCertificateCreateRequest(certificateId, weeks, hours));
+    }
+
+    private Certificate visibleCertificate(Long userId, Long certificateId) {
+        return certificates.findById(certificateId)
+                .filter(c -> !c.isCustom() || userId.equals(c.getOwnerId()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    private void checkPublicRegistration(Certificate certificate) {
+        if (!certificate.isCustom() && certificate.isRegistrationVerified()
+                && certificate.getApplyEnd().isBefore(LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))))) {
+            throw new BusinessException(ErrorCode.CERTIFICATE_REGISTRATION_CLOSED);
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
