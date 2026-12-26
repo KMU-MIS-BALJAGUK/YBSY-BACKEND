@@ -1,8 +1,18 @@
 package com.baljaguk.ybsy.domain.certificate.controller;
 
 import com.baljaguk.ybsy.domain.certificate.dto.CertificateResponse;
+import com.baljaguk.ybsy.domain.certificate.dto.CustomCertificateCreateRequest;
+import com.baljaguk.ybsy.domain.certificate.dto.UserCertificateResponse;
+import com.baljaguk.ybsy.domain.certificate.service.CustomCertificateService;
 import com.baljaguk.ybsy.domain.certificate.service.CertificateService;
 import com.baljaguk.ybsy.global.security.CurrentUserId;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +30,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class CertificateController {
 
     private final CertificateService certificateService;
+    private final CustomCertificateService customCertificates;
+
+    @PostMapping("/custom")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "자격증 직접 추가", description = "개인 회차를 생성하고 현재 학기에 선택합니다. 모르는 접수일은 생략하거나 null로 보냅니다.")
+    public UserCertificateResponse createCustom(@Parameter(hidden = true) @CurrentUserId Long userId,
+                                                 @Valid @RequestBody CustomCertificateCreateRequest request) {
+        return customCertificates.create(userId, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "직접 추가한 자격증 삭제", description = "본인 회차와 모든 학기의 연결된 선택을 삭제합니다.")
+    public void deleteCustom(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) {
+        customCertificates.delete(userId, id);
+    }
 
     @Operation(summary = "자격증 목록 검색", description = """
             공용 회차와 내가 직접 추가한 회차를 학기와 무관하게 이름·시험일 순으로 반환합니다.

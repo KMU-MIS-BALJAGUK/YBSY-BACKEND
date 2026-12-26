@@ -8,6 +8,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface CertificateRepository extends JpaRepository<Certificate, Long> {
 
+    long countByOwnerId(Long ownerId);
+    boolean existsByOwnerIdAndNameAndRound(Long ownerId, String name, String round);
+    java.util.Optional<Certificate> findByIdAndOwnerId(Long id, Long ownerId);
+
     // 동일 공용 회차는 접수 기간 확인, 시험일 확인 순으로 우선한다. 같으면 정식명을 반환한다.
     // 개인 회차와 기존 공용 ID는 보존한다.
     @Query("""
