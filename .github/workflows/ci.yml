@@ -36,3 +36,42 @@ jobs:
           name: test-report
           path: build/reports/tests/test
           retention-days: 7
+
+  # 운영과 같은 방식(Docker 이미지, prod 프로필, 실제 MySQL)으로 서버가 뜨는지 확인한다.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t ybsy-backend:ci .
+
+      - name: Start with MySQL and check health
+        run: |
+          # 이 실행에서만 쓰고 버리는 값이다.
+          DB_PASSWORD=$(openssl rand -hex 16)
+          docker network create ci
+          docker run -d --name mysql --network ci \
+            -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=ybsy \
+            -e MYSQL_USER=ybsy -e MYSQL_PASSWORD="$DB_PASSWORD" \
+            mysql:8.4 --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci --default-time-zone=+00:00
+          for i in $(seq 60); do
+            docker exec mysql mysqladmin ping -h 127.0.0.1 --silent && break
+            sleep 1
+          done
+          docker run -d --name app --network ci -p 8080:8080 \
+            -e DB_URL='jdbc:mysql://mysql:3306/ybsy?serverTimezone=UTC&characterEncoding=UTF-8' \
+            -e DB_USERNAME=ybsy -e DB_PASSWORD="$DB_PASSWORD" \
+            -e JWT_SECRET="$(openssl rand -base64 48)" \
+            ybsy-backend:ci
+          for i in $(seq 60); do
+            curl -fsS http://localhost:8080/actuator/health && exit 0
+            sleep 1
+          done
+          echo "서버가 60초 안에 뜨지 않았습니다."
+          exit 1
+
+      - name: Server log
+        if: failure()
+        run: docker logs app
