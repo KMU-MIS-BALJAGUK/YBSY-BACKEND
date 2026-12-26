@@ -116,6 +116,36 @@ class OnboardingControllerTest {
         assertThat(selections.findAllByUserIdAndSemesterIdOrderByCertificateIdAsc(userId, semesterId)).hasSize(1);
     }
 
+    @Test @DisplayName("온보딩 요청에서 공용 자격증 30개를 저장할 수 있다")
+    void acceptsThirtyCertificates() throws Exception {
+        List<String> entries = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            var certificate = certificates.saveAndFlush(Certificate.of("한도 테스트 " + UUID.randomUUID(), "1회",
+                    LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 10), LocalDate.of(2027, 2, 1),
+                    4, BigDecimal.valueOf(6), null, null));
+            publicCertificateIds.add(certificate.getId());
+            entries.add("{\"certificateId\":" + certificate.getId() + ",\"prepWeeks\":4,\"studyHours\":6}");
+        }
+
+        send("{\"plans\":[],\"certificates\":[" + String.join(",", entries) + "]}", 204);
+        assertThat(selections.findAllByUserIdAndSemesterIdOrderByCertificateIdAsc(userId, semesterId)).hasSize(30);
+    }
+
+    @Test @DisplayName("자격증 31개 요청은 입력 오류를 반환하고 계획과 자격증을 저장하지 않는다")
+    void rejectsMoreThanThirtyCertificatesBeforeSaving() throws Exception {
+        String entry = "{\"certificateId\":1,\"prepWeeks\":4,\"studyHours\":6}";
+        String body = "{\"plans\":[" + plan + "],\"certificates\":[" + String.join(",", java.util.Collections.nCopies(31, entry)) + "]}";
+
+        mvc.perform(post("/onboarding/plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("certificates"));
+        assertThat(plans.countByUserIdAndSemesterId(userId, semesterId)).isZero();
+        assertThat(certificates.countByOwnerId(userId)).isZero();
+        assertThat(selections.findAllByUserIdAndSemesterIdOrderByCertificateIdAsc(userId, semesterId)).isEmpty();
+    }
+
     @Test @DisplayName("온보딩 직접 입력은 한국 날짜로 접수를 시작하고 시험 전날 마감하며 자동 날짜로 기록한다")
     void savesInferredRegistrationDatesInKorea() throws Exception {
         send("{\"plans\":[],\"certificates\":[{\"name\":\"날짜 확인\",\"examDate\":\"2027-05-01\",\"prepWeeks\":4,\"studyHours\":6}]}", 204);

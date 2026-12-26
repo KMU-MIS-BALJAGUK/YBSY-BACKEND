@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OnboardingController {
     private final OnboardingService onboarding;
 
-    @Operation(summary = "온보딩 계획·자격증 일괄 저장", description = "모든 항목을 한 트랜잭션으로 저장하며 실패 시 전체 취소합니다.")
+    @Operation(summary = "온보딩 계획·자격증 일괄 저장", description = "계획과 자격증은 요청당 각각 최대 30개이며, 모든 항목을 한 트랜잭션으로 저장하고 실패 시 전체 취소합니다.")
     @PostMapping("/plans")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(@Parameter(hidden = true) @CurrentUserId Long userId,
