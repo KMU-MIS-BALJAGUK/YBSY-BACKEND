@@ -52,7 +52,7 @@ class InformationProcessingScheduleMigrationTest {
                 "정보처리기사", "2027년 정기 1회 필기 (예정)");
         execute(MIGRATION);
         assertThat(jdbc.queryForObject("SELECT id FROM certificates WHERE name=? AND round=? AND owner_id IS NULL", Long.class,
-                "정보처리기사", "2027년 정기 1회 필기 (예정)")).isEqualTo(originalId);
+                "정보처리기사", "2027년 정기 1회 필기")).isEqualTo(originalId);
         assertThat(jdbc.queryForObject("SELECT exam_date FROM certificates WHERE id=?", Date.class, originalId).toLocalDate())
                 .hasToString("2027-02-12");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM certificates WHERE owner_id IS NULL AND name IN ('정보처리기사','정보처리산업기사') AND round LIKE '2027년 정기%'", Integer.class)).isEqualTo(12);

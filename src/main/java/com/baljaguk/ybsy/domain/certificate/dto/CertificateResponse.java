@@ -23,10 +23,19 @@ public record CertificateResponse(
         @Schema(description = "로그인한 사용자가 직접 추가한 회차인지 여부") boolean custom) {
 
     public static CertificateResponse from(Certificate certificate) {
-        return new CertificateResponse(certificate.getId(), certificate.getName(), certificate.getRound(),
+        return new CertificateResponse(certificate.getId(), certificate.getName(), displayRound(certificate),
                 certificate.getApplyStart(), certificate.getApplyEnd(), certificate.getExamDate(),
                 certificate.getExamEndDate(),
                 certificate.getScheduleStatus(), certificate.isRegistrationVerified(), certificate.getPrepWeeks(), certificate.getDefaultStudyHours(), certificate.getSourceUrl(),
                 certificate.isCustom());
+    }
+
+    // 기존 선택 ID가 예정명에 연결돼 있어도 사용자에게는 동일한 정식 회차명을 보여준다.
+    private static String displayRound(Certificate certificate) {
+        if (!certificate.isCustom() && "정보처리기사".equals(certificate.getName())
+                && "2027년 정기 1회 필기 (예정)".equals(certificate.getRound())) {
+            return "2027년 정기 1회 필기";
+        }
+        return certificate.getRound();
     }
 }

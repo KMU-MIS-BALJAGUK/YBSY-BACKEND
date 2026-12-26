@@ -120,7 +120,7 @@ class CertificateControllerTest {
     void scheduleStatus() throws Exception {
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.round == '2027년 정기 1회 필기 (예정)')].scheduleStatus",
+                .andExpect(jsonPath("$[?(@.round == '2027년 정기 1회 필기')].scheduleStatus",
                         contains("unverified")))
                 .andExpect(jsonPath("$[?(@.round == '2026년 정기 3회 필기')].scheduleStatus",
                         contains("unverified")));
@@ -129,7 +129,7 @@ class CertificateControllerTest {
     @Test
     @DisplayName("갱신된 2027년 회차와 기존 회차의 시험 기간을 반환한다")
     void unverifiedAndEstimatedDates() throws Exception {
-        String estimated = "$[?(@.round == '2027년 정기 1회 필기 (예정)')]";
+        String estimated = "$[?(@.round == '2027년 정기 1회 필기')]";
         String unverified = "$[?(@.round == '2026년 정기 3회 필기')]";
         mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
                 .andExpect(status().isOk())
@@ -143,6 +143,27 @@ class CertificateControllerTest {
                 .andExpect(jsonPath(unverified + ".applyEnd", contains("2026-07-23")))
                 .andExpect(jsonPath(unverified + ".examDate", contains("2026-08-07")))
                 .andExpect(jsonPath(unverified + ".examEndDate", contains("2026-09-01")));
+    }
+
+    @Test
+    @DisplayName("중복 공용 회차 중 예정명이 우선돼도 정식명과 기존 ID를 반환하고 개인 회차명은 유지한다")
+    void legacyPublicRoundUsesOfficialDisplayName() throws Exception {
+        Long legacyId = jdbc.queryForObject("SELECT id FROM certificates WHERE owner_id IS NULL AND name=? AND round=?",
+                Long.class, "정보처리기사", "2027년 정기 1회 필기");
+        jdbc.update("UPDATE certificates SET round=?, schedule_status='VERIFIED' WHERE id=?",
+                "2027년 정기 1회 필기 (예정)", legacyId);
+        var canonical = certificates.saveAndFlush(Certificate.of("정보처리기사", "2027년 정기 1회 필기",
+                LocalDate.of(2027, 1, 18), LocalDate.of(2027, 1, 21), LocalDate.of(2027, 2, 12),
+                6, BigDecimal.valueOf(8), null, null));
+        var personal = certificates.saveAndFlush(Certificate.of("정보처리기사", "2027년 정기 1회 필기 (예정)",
+                LocalDate.of(2027, 1, 18), LocalDate.of(2027, 1, 21), LocalDate.of(2027, 2, 12),
+                6, BigDecimal.valueOf(8), null, me));
+
+        mvc.perform(get("/certificates").header(HttpHeaders.AUTHORIZATION, auth).param("q", "정보처리기사"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + legacyId + ")].round", contains("2027년 정기 1회 필기")))
+                .andExpect(jsonPath("$[?(@.id == " + canonical.getId() + ")]").isEmpty())
+                .andExpect(jsonPath("$[?(@.id == " + personal.getId() + ")].round", contains("2027년 정기 1회 필기 (예정)")));
     }
 
     @Test
