@@ -54,7 +54,7 @@
 
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
-| 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
+| 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 본인·현재 학기에서 계획과 자격증을 한 트랜잭션으로 저장 | 🟨 |
 | 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열 (#23) | ✅ |
 | 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | 🟨 |
 | 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
@@ -133,7 +133,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
 | `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService.create` 학기 행 잠금 후 집계, 409 `PLAN_LIMIT_EXCEEDED` | C | ✅ |
-| `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | ⬜ |
+| `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | 🟨 |
 | `enforce_own_certificate_limit` | 직접 추가 자격증 20개 | `CustomCertificateService` | C | 🟨 |
 | `set_updated_at` | 수정 시각 | `BaseTimeEntity` (JPA Auditing) | 공통 | ✅ |
 | `reset_demo_account` | (원본에서 삭제됨) | 옮기지 않음 | - | - |
@@ -168,6 +168,13 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍을 받는다. 날짜와 주차를 함께 보내면 날짜에서 계산한 주차와 일치해야 한다. 날짜가 학기와 일부 겹치면 1~16주로 제한하고 원래 날짜를 보존한다. 개강일이 없거나 역순 또는 완전히 학기 밖인 날짜는 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
 - 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다.
+
+### 온보딩 계획·자격증 일괄 저장
+
+- `POST /onboarding/plans`는 현재 학기를 잠근 뒤 계획과 자격증 선택을 한 트랜잭션으로 저장하며 하나라도 실패하면 전체를 롤백한다.
+- 본인 직접 추가 회차는 접수 마감일을 검사하지 않는다. 공용 회차는 접수 기간이 공식 확인됐고 마감된 경우에만 거절한다. 기존 선택은 준비 기간과 주당 학습 시간을 갱신한다.
+- 직접 입력한 자격증은 같은 이름과 시험일의 본인 회차를 우선 재사용한다. 새 회차는 접수 시작을 한국 날짜 기준 저장일, 종료를 시험 전날로 자동 채우며 자동 날짜 여부를 응답한다.
+- 온보딩에서 날짜와 주차를 함께 보내면 날짜를 기준으로 주차를 재계산한다. 직접 추가·삭제 PR을 선행하고 머지 후 최신 main과 통합 확인한다.
 
 ### 계획 단건·수정·삭제·중단 및 일괄 등록
 
