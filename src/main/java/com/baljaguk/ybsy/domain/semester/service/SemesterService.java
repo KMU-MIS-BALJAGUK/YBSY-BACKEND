@@ -1,5 +1,6 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
+import com.baljaguk.ybsy.domain.certificate.service.UserCertificateQueryService;
 import com.baljaguk.ybsy.domain.plan.service.PlanQueryService;
 import com.baljaguk.ybsy.domain.plan.service.PlanWeekRecalculationService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
@@ -28,6 +29,7 @@ public class SemesterService {
 
     private final SemesterRepository semesterRepository;
     private final PlanQueryService planQueryService;
+    private final UserCertificateQueryService userCertificateQueryService;
     private final PlanWeekRecalculationService planWeeks;
     // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
     private final CurrentSemesterService currentSemesterService;
@@ -154,8 +156,9 @@ public class SemesterService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
     }
 
-    // TODO: user_certificates와 study_logs가 생기면 각 데이터가 없는지도 확인한다.
+    // TODO: study_logs가 생기면 기록이 없는지도 확인한다.
     private boolean isEmptyDraft(Semester semester) {
-        return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId());
+        return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId())
+                && !userCertificateQueryService.hasSelections(semester.getUserId(), semester.getId());
     }
 }

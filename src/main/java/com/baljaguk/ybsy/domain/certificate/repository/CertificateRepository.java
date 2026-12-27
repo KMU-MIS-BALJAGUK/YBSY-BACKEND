@@ -8,10 +8,23 @@ import org.springframework.data.repository.query.Param;
 
 public interface CertificateRepository extends JpaRepository<Certificate, Long> {
 
-    // 두 종류의 회차 모두에 검색 조건을 적용한다. LOCATE로 %와 _도 문자 그대로 검색한다.
+    // 동일 공용 회차는 접수 기간 확인, 시험일 확인 순으로 우선한다. 같으면 정식명을 반환한다.
+    // 개인 회차와 기존 공용 ID는 보존한다.
     @Query("""
             SELECT c FROM Certificate c
              WHERE (c.ownerId IS NULL OR c.ownerId = :userId)
+               AND NOT (c.ownerId IS NULL AND c.name = '정보처리기사'
+                   AND c.round = '2027년 정기 1회 필기 (예정)'
+                   AND EXISTS (SELECT 1 FROM Certificate other
+                       WHERE other.ownerId IS NULL AND other.name = c.name
+                         AND other.round = '2027년 정기 1회 필기'
+                         AND (CASE WHEN (other.registrationVerified = true OR other.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED) THEN 2 ELSE 0 END + CASE WHEN other.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED THEN 1 ELSE 0 END) >= (CASE WHEN (c.registrationVerified = true OR c.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED) THEN 2 ELSE 0 END + CASE WHEN c.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED THEN 1 ELSE 0 END)))
+               AND NOT (c.ownerId IS NULL AND c.name = '정보처리기사'
+                   AND c.round = '2027년 정기 1회 필기'
+                   AND EXISTS (SELECT 1 FROM Certificate other
+                       WHERE other.ownerId IS NULL AND other.name = c.name
+                         AND other.round = '2027년 정기 1회 필기 (예정)'
+                         AND (CASE WHEN (other.registrationVerified = true OR other.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED) THEN 2 ELSE 0 END + CASE WHEN other.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED THEN 1 ELSE 0 END) > (CASE WHEN (c.registrationVerified = true OR c.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED) THEN 2 ELSE 0 END + CASE WHEN c.scheduleStatus = com.baljaguk.ybsy.domain.certificate.entity.ScheduleStatus.VERIFIED THEN 1 ELSE 0 END)))
                AND (:keyword = '' OR LOCATE(LOWER(:keyword), LOWER(c.name)) > 0)
              ORDER BY c.name, c.examDate, c.id
             """)
