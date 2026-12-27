@@ -40,6 +40,10 @@ public class Certificate extends BaseTimeEntity {
     @Column(nullable = false)
     private LocalDate examDate;
 
+    /** null은 기존 데이터의 출처 미상이다. */
+    private Boolean applyStartInferred;
+    private Boolean applyEndInferred;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ScheduleStatus scheduleStatus = ScheduleStatus.UNVERIFIED;
@@ -94,6 +98,16 @@ public class Certificate extends BaseTimeEntity {
         certificate.defaultStudyHours = defaultStudyHours;
         certificate.sourceUrl = sourceUrl;
         certificate.ownerId = ownerId;
+        return certificate;
+    }
+
+    public static Certificate custom(String name, String round, LocalDate applyStart, LocalDate applyEnd,
+                                     LocalDate examDate, int prepWeeks, BigDecimal hours, String sourceUrl,
+                                     Long ownerId, boolean startInferred, boolean endInferred) {
+        if (ownerId == null) throw new IllegalArgumentException("직접 추가 회차의 소유자가 필요합니다.");
+        Certificate certificate = of(name, round, applyStart, applyEnd, examDate, prepWeeks, hours, sourceUrl, ownerId);
+        certificate.applyStartInferred = startInferred;
+        certificate.applyEndInferred = endInferred;
         return certificate;
     }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.baljaguk.ybsy.domain.certificate.dto.UserCertificateCreateRequest;
+import com.baljaguk.ybsy.domain.certificate.dto.CustomCertificateCreateRequest;
 import com.baljaguk.ybsy.domain.certificate.entity.Certificate;
 import com.baljaguk.ybsy.domain.certificate.repository.CertificateRepository;
 import com.baljaguk.ybsy.domain.semester.service.SemesterService;
@@ -33,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("test")
 class UserCertificateConcurrencyTest {
     @Autowired UserCertificateService service;
+    @Autowired CustomCertificateService customService;
     @Autowired UserRepository users;
     @Autowired ProfileRepository profiles;
     @Autowired SemesterService semesters;
@@ -100,6 +102,67 @@ class UserCertificateConcurrencyTest {
             users.deleteById(ids[0]);
             certificates.deleteById(ids[1]);
         }
+    }
+
+    @Test
+    @DisplayName("직접 추가가 동시에 실행돼도 계정당 20개 제한을 넘지 않는다")
+    void ownLimitConcurrent() throws Exception {
+        Long userId = transactions.execute(status -> {
+            User user = users.save(User.ofGoogle("own-limit-race", "own-limit-race@example.com"));
+            Long semester = semesters.createFirstSemester(user.getId());
+            profiles.save(Profile.createFor(user)).changeCurrentSemester(semester);
+            for (int i = 0; i < 19; i++) certificates.save(Certificate.of("동시 제한", "회" + i,
+                    LocalDate.of(2099, 1, 1), LocalDate.of(2099, 1, 2), LocalDate.of(2099, 2, 1),
+                    4, BigDecimal.TEN, null, user.getId()));
+            return user.getId();
+        });
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var first = pool.submit(() -> attemptCustom(userId, "동시 A", start));
+            var second = pool.submit(() -> attemptCustom(userId, "동시 B", start));
+            start.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS) + second.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(certificates.countByOwnerId(userId)).isEqualTo(20);
+        } finally {
+            users.deleteById(userId);
+        }
+    }
+
+    @Test
+    @DisplayName("직접 추가 트랜잭션이 실패하면 회차와 선택을 함께 취소한다")
+    void customRollback() {
+        Long userId = transactions.execute(status -> {
+            User user = users.save(User.ofGoogle("custom-rollback", "custom-rollback@example.com"));
+            Long semester = semesters.createFirstSemester(user.getId());
+            profiles.save(Profile.createFor(user)).changeCurrentSemester(semester);
+            return user.getId();
+        });
+        try {
+            assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(status -> {
+                customService.create(userId, customRequest("롤백"));
+                throw new IllegalStateException("rollback");
+            }));
+            assertThat(certificates.countByOwnerId(userId)).isZero();
+            assertThat(service.list(userId)).isEmpty();
+        } finally {
+            users.deleteById(userId);
+        }
+    }
+
+    private int attemptCustom(Long userId, String name, CountDownLatch start) throws InterruptedException {
+        start.await();
+        try {
+            customService.create(userId, customRequest(name));
+            return 1;
+        } catch (BusinessException e) {
+            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CERTIFICATE_OWN_LIMIT_EXCEEDED);
+            return 0;
+        }
+    }
+
+    private CustomCertificateCreateRequest customRequest(String name) {
+        return new CustomCertificateCreateRequest(name, null, null, null,
+                LocalDate.of(2099, 2, 1), 4, BigDecimal.TEN, null);
     }
 
     private Long[] createSelectionFixture(String name) {
