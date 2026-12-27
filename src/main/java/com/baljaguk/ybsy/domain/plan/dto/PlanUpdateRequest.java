@@ -10,7 +10,6 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,7 +18,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
-/** PATCH: 생략은 유지. credits·examOnly·studyDays는 명시적 null로 지울 수 있다. */
+/** PATCH: 생략은 유지. credits·examOnly·studyDays·categoryId는 명시적 null로 지울 수 있다. */
 public record PlanUpdateRequest(
         @Size(max = 30) String title,
         PlanType type,
@@ -31,7 +30,7 @@ public record PlanUpdateRequest(
         LocalDate endDate,
         @DecimalMin("0.5") @DecimalMax("60") BigDecimal hoursPerWeek,
         PlanPriority priority,
-        @Null(message = "내 유형 연동 전에는 유형 ID를 지정할 수 없습니다.") Long categoryId,
+        @Schema(implementation = Long.class, nullable = true, description = "내 유형 id. type이 custom일 때만. 생략은 유지, null은 기타") JsonNode categoryId,
         Boolean noExam,
         @Schema(type = "string", allowableValues = {"midterm", "final"}, nullable = true, description = "한 시험만 응시. 생략은 유지, null은 해제") JsonNode examOnly,
         @Schema(implementation = Integer[].class, description = "월=0~일=6. 생략하면 유지하고 null 또는 빈 배열은 전체 해제합니다.", nullable = true)

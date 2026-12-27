@@ -43,7 +43,7 @@
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
 | 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
-| 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자 | ⬜ |
+| 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자, 삭제하면 계획은 "기타"로 (#52) | 🟨 |
 | 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
 | 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
 | 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
@@ -57,7 +57,7 @@
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 한 트랜잭션 | ⬜ |
 | 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열 (#23) | ✅ |
 | 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | 🟨 |
-| 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
+| 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트(#23), 내 유형(#52) | 🟨 |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart` | 본인·지금 학기만 | 🟨 |
 | 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
@@ -98,9 +98,9 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `auth.users` | `users`, `refresh_tokens` | A | 직접 생성. `google_sub` UNIQUE |
 | `profiles` | `profiles` | A | 학기 설정 칸 없음(학기 설정은 `semesters`에만, PR #5 합의). `current_semester_id`는 B 마이그레이션(`V202611292142__create_semesters`)에서 추가, FK `ON DELETE SET NULL` |
 | `semesters` | `semesters` | B | 학기 설정을 여기에만 둔다. 원본 `daily_hours smallint[7]` → 요일별 컬럼 7개(`mon_hours`~`sun_hours` TINYINT, 0~24 CHECK). 한 주 합계(`available_hours`)는 저장하지 않고 계산. `study_style`은 원본처럼 NOT NULL 기본값 `STEADY`(JSON은 소문자 `steady`·`normal`·`cram`) |
-| `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL |
+| `plan_categories` | `plan_categories` | B | 삭제 시 `plans.category_id` SET NULL. 원본의 (`category_id`, `user_id`) 복합 FK는 MySQL에서 SET NULL과 함께 쓸 수 없어 소유권은 `CategoryService.requireOwned`가 확인 |
 | `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
-| `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
+| `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK와 `CUSTOM` 유형은 #52에서 추가 |
 | `user_certificates` | `user_certificates` | C | 복합 PK(user, certificate, semester) |
 | `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
@@ -130,7 +130,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 자격증·기록은 각 PR에서 연동 | B·C | 🟨 |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
 | `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
-| `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
+| `enforce_category_limit` | 내 유형 10개 | `CategoryService.create` 프로필 행 잠금 후 집계, 409 `CATEGORY_LIMIT_EXCEEDED` | B | 🟨 |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
 | `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService.create` 학기 행 잠금 후 집계, 409 `PLAN_LIMIT_EXCEEDED` | C | ✅ |
 | `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | ⬜ |
@@ -167,12 +167,12 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - 수업은 `credits` 1~12가 필수다. 두 시험 모두 있으면 시험 옵션을 생략한다. 시험이 없으면 `noExam=true`, 하나만 있으면 `examOnly=midterm` 또는 `final`을 보낸다. 모순된 조합은 400 `PLAN_INVALID_CLASS_OPTION`이다.
 - `startWeek`·`endWeek` 또는 `startDate`·`endDate` 한 쌍을 받는다. 날짜와 주차를 함께 보내면 날짜에서 계산한 주차와 일치해야 한다. 날짜가 학기와 일부 겹치면 1~16주로 제한하고 원래 날짜를 보존한다. 개강일이 없거나 역순 또는 완전히 학기 밖인 날짜는 400 `PLAN_INVALID_PERIOD`다.
 - 등록과 학기 전환은 READ COMMITTED에서 먼저 사용자 프로필을 잠그고 현재 학기 ID를 읽은 뒤 해당 학기 행을 잠근다. 전환을 기다린 등록은 전환 후 학기에 저장된다. 목록은 기존 읽기 전용 조회를 사용한다. 학기를 떠날 때 `PlanQueryService.hasPlans(userId, semesterId)`로 계획이 있으면 삭제를 막는다. 일괄 등록과 온보딩도 같은 잠금 규칙이 필요하다.
-- 후속 작업으로 B의 내 유형 테이블 생성 후 소유권 검증과 삭제 시 SET NULL, 유형 CHECK 확장을 함께 적용한다. 그전까지 `categoryId`가 있으면 400 `INVALID_INPUT`이다.
+- 내 유형 계획은 `type: custom`과 `categoryId`로 저장한다(#52). `categoryId`가 없으면 "기타"다. `custom`이 아닌 계획에 지정하면 400 `INVALID_INPUT`, 없거나 다른 사용자의 유형이면 404 `CATEGORY_NOT_FOUND`다. 유형 추가·삭제도 프로필 행을 먼저 잠가 계획 등록·수정과 차례로 처리한다.
 
 ### 계획 단건·수정·삭제·중단 및 일괄 등록
 
 - `GET /plans/{id}`, `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart`, `DELETE /plans/{id}`는 인증 사용자와 현재 학기의 계획만 대상으로 한다. 다른 사용자나 학기의 계획은 404다.
-- `PATCH`는 생략된 필드를 유지한다. 수업 학점과 시험 방식은 명시적 null로 지울 수 있다. `studyDays`도 생략하면 유지하며 null 또는 빈 배열은 요일을 모두 지운다. 단건 생성·일괄 생성·수정은 날짜와 주차를 함께 받을 때 일치 여부를 검증하고, 학기에 일부 겹친 날짜는 1~16주로 제한한다. 내 유형은 선행 테이블 및 소유권 검증이 준비된 후 연동한다.
+- `PATCH`는 생략된 필드를 유지한다. 수업 학점과 시험 방식은 명시적 null로 지울 수 있다. `studyDays`도 생략하면 유지하며 null 또는 빈 배열은 요일을 모두 지운다. 단건 생성·일괄 생성·수정은 날짜와 주차를 함께 받을 때 일치 여부를 검증하고, 학기에 일부 겹친 날짜는 1~16주로 제한한다. `categoryId`도 생략하면 유지하고 명시적 null이면 "기타"가 된다. 유형을 `custom`이 아닌 값으로 바꾸면 연결이 풀린다.
 - 중단은 서버 시각을 저장하며 반복 중단은 기존 시각을 유지한다. 재시작은 중단 시각을 지운다. `POST /plans/bulk`는 `plans` 배열의 항목을 한 트랜잭션으로 생성하며, 기존 건수 포함 30개 제한과 제목 중복을 검사하고 실패 시 전체를 취소한다.
 - 프론트 연동: 응답 `stoppedAt`은 날짜가 아니라 UTC 시각이다. 예보·화면에서 한국 날짜가 필요하면 `Asia/Seoul`로 변환한 `YYYY-MM-DD`를 사용한다. 예: `new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stoppedAt))`. 문자열 앞 10자를 자르면 한국 자정 전후에 날짜가 틀릴 수 있다. 중단 당일까지 예보에 포함하고, 재시작 시 `stoppedAt`은 null이다. 프론트 적용 및 통합 테스트는 프론트 담당자와 확인한다.
 - 현재 서버에는 학습 기록 테이블이 없어 삭제 시 기록 CASCADE는 아직 검증할 수 없다. 기록 도메인에서 plan FK 및 삭제 정책을 적용할 때 함께 확인한다.

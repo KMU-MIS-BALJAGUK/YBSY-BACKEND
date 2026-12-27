@@ -1,5 +1,6 @@
 package com.baljaguk.ybsy.domain.plan.service;
 
+import com.baljaguk.ybsy.domain.category.service.CategoryService;
 import com.baljaguk.ybsy.domain.plan.dto.PlanCreateRequest;
 import com.baljaguk.ybsy.domain.plan.dto.PlanBulkCreateRequest;
 import com.baljaguk.ybsy.domain.plan.dto.PlanUpdateRequest;
@@ -29,6 +30,7 @@ public class PlanService {
     private static final int MAX_PLANS = 30;
     private final PlanRepository planRepository;
     private final SemesterService semesterService;
+    private final CategoryService categoryService;
     private final Clock clock;
 
     public List<PlanResponse> list(Long userId) {
@@ -52,13 +54,14 @@ public class PlanService {
         if (planRepository.existsByUserIdAndSemesterIdAndTitle(userId, semesterId, request.title())) {
             throw new BusinessException(ErrorCode.PLAN_TITLE_DUPLICATED);
         }
-        if (request.categoryId() != null) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if (request.categoryId() != null) categoryService.requireOwned(userId, request.categoryId());
 
         PlanPeriod period = PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(),
                 request.endWeek(), request.startDate(), request.endDate());
         Plan plan = Plan.create(userId, semesterId, request.title(), request.type(), request.credits(),
                 request.loadLevel(), period, request.hoursPerWeek(), request.priority(), request.noExam(),
                 request.examOnly(), request.studyDays());
+        plan.assignCategory(request.categoryId());
         return PlanResponse.from(planRepository.save(plan));
     }
     public PlanResponse get(Long userId, Long id) {
@@ -89,6 +92,8 @@ public class PlanService {
         Integer credits = request.credits() == null ? (type == PlanType.CLASS ? plan.getCredits() : null) : credits(request.credits());
         boolean noExam = request.noExam() == null ? (type == PlanType.CLASS && plan.isNoExam()) : request.noExam();
         ExamOnly examOnly = request.examOnly() == null ? (type == PlanType.CLASS && !noExam ? plan.getExamOnly() : null) : exam(request.examOnly());
+        // 이미 연결된 유형은 삭제하면 DB가 비우므로 다시 확인하지 않는다. custom이 아닌 유형으로 바꾸면 연결을 푼다.
+        Long categoryId = request.categoryId() == null ? (type == PlanType.CUSTOM ? plan.getCategoryId() : null) : ownedCategory(userId, request.categoryId());
         boolean periodChanged = request.startWeek() != null || request.endWeek() != null || request.startDate() != null || request.endDate() != null;
         PlanPeriod period = periodChanged ? PlanWeekCalculator.resolve(semester.semesterStart(), request.startWeek(), request.endWeek(),
                 request.startDate(), request.endDate()) : plan.getPeriod();
@@ -96,7 +101,15 @@ public class PlanService {
                 request.hoursPerWeek() == null ? plan.getHoursPerWeek() : request.hoursPerWeek(),
                 request.priority() == null ? plan.getPriority() : request.priority(), noExam, examOnly,
                 request.studyDays() == null ? plan.studyDays() : request.studyDayValues());
+        plan.assignCategory(categoryId);
         return PlanResponse.from(plan);
+    }
+
+    private Long ownedCategory(Long userId, JsonNode node) {
+        if (node.isNull()) return null;
+        if (!node.isIntegralNumber() || !node.canConvertToLong()) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        categoryService.requireOwned(userId, node.longValue());
+        return node.longValue();
     }
 
     private Integer credits(JsonNode node) {
