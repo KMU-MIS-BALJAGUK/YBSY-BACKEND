@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 public interface CertificateRepository extends JpaRepository<Certificate, Long> {
 
     long countByOwnerId(Long ownerId);
+    java.util.Optional<Certificate> findFirstByOwnerIdAndNameAndExamDateOrderByIdAsc(Long ownerId, String name, java.time.LocalDate examDate);
     boolean existsByOwnerIdAndNameAndRound(Long ownerId, String name, String round);
     java.util.Optional<Certificate> findByIdAndOwnerId(Long id, Long ownerId);
 

@@ -11,6 +11,8 @@ import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
 import com.baljaguk.ybsy.global.error.BusinessException;
 import com.baljaguk.ybsy.global.error.ErrorCode;
 import java.time.LocalDate;
+import java.time.Clock;
+import java.time.ZoneId;
 import java.net.URI;
 import java.net.URISyntaxException;
 import lombok.RequiredArgsConstructor;
@@ -29,9 +31,15 @@ public class CustomCertificateService {
     private final UserCertificateRepository selections;
     private final SemesterService semesters;
     private final CurrentSemesterService currentSemester;
+    private final UserCertificateService userCertificates;
+    private final Clock clock;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserCertificateResponse create(Long userId, CustomCertificateCreateRequest request) {
+        return create(userId, request, false);
+    }
+
+    private UserCertificateResponse create(Long userId, CustomCertificateCreateRequest request, boolean onboarding) {
         // 현재 학기 잠금은 사용자 프로필을 먼저 잠그므로 학기 전환과 등록 개수 검사를 직렬화한다.
         Long semesterId = semesters.lockCurrentForPlans(userId).id();
         if (certificates.countByOwnerId(userId) >= OWN_LIMIT) {
@@ -55,10 +63,25 @@ public class CustomCertificateService {
         if (!validSource(source)) throw new BusinessException(ErrorCode.INVALID_INPUT);
         Certificate certificate = certificates.save(Certificate.custom(name, round, start, end, request.examDate(),
                 request.prepWeeks(), request.studyHours(), source, userId,
-                request.applyStart() == null, request.applyEnd() == null));
+                onboarding || request.applyStart() == null, request.applyEnd() == null));
         UserCertificate selection = selections.save(UserCertificate.create(userId, semesterId, certificate,
                 request.prepWeeks(), request.studyHours()));
         return UserCertificateResponse.from(selection);
+    }
+
+    /** 온보딩은 이름과 시험일이 같은 본인 회차를 우선 재사용한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserCertificateResponse saveForOnboarding(Long userId, String name, LocalDate examDate, int weeks, java.math.BigDecimal hours) {
+        semesters.lockCurrentForPlans(userId);
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")));
+        if (!validDate(examDate) || !examDate.isAfter(today)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        var existing = certificates.findFirstByOwnerIdAndNameAndExamDateOrderByIdAsc(userId, name, examDate);
+        if (existing.isPresent()) return userCertificates.saveForOnboarding(userId, existing.get().getId(), weeks, hours);
+        String round = examDate.getMonthValue() + "월 " + examDate.getDayOfMonth() + "일 시험";
+        if (certificates.existsByOwnerIdAndNameAndRound(userId, name, round)) round = examDate.getYear() + "년 " + round;
+        return create(userId, new CustomCertificateCreateRequest(name, round, today, null, examDate, weeks, hours, null), true);
     }
 
     private boolean validDate(LocalDate date) {
