@@ -55,7 +55,7 @@
 | 기능 | 원본 | API | 서버 규칙 | 상태 |
 |---|---|---|---|---|
 | 온보딩 계획·자격증 저장 | `rpc('save_onboarding_plans')` | `POST /onboarding/plans` | 본인·현재 학기에서 계획과 자격증을 한 트랜잭션으로 저장 | 🟨 |
-| 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열 (#23) | ✅ |
+| 계획 목록 | `from('plans').select` | `GET /plans` | 본인·지금 학기만, 유형 → 시작 주차 → ID 순 배열. 예보 기록 이월을 위해 생성·수정 시각 반환 (#23) | ✅ |
 | 계획 하나 | `from('plans').select.eq(id)` | `GET /plans/{id}` | 본인·지금 학기만 | 🟨 |
 | 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
