@@ -16,7 +16,9 @@ import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
 import com.baljaguk.ybsy.global.security.jwt.JwtTokenProvider;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,14 +101,23 @@ class PlanControllerTest {
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty());
         em.flush();
         Long id = plans.findAllByUserIdAndSemesterIdOrderByTypeAscPeriodStartWeekAscIdAsc(userId, semesterId).getFirst().getId();
+        Instant previousUpdatedAt = Instant.parse("2000-01-01T00:00:00Z");
+        em.createNativeQuery("UPDATE plans SET updated_at = :updatedAt WHERE id = :id")
+                .setParameter("updatedAt", previousUpdatedAt).setParameter("id", id).executeUpdate();
         em.clear();
         var result = mvc.perform(patch("/plans/{id}", id).header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"수정한 수학\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.updatedAt").isNotEmpty()).andReturn();
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("수정한 수학"))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty()).andReturn();
         em.clear();
-        Instant stored = plans.findById(id).orElseThrow().getUpdatedAt();
+        var saved = plans.findById(id).orElseThrow();
+        assertThat(saved.getTitle()).isEqualTo("수정한 수학");
+        Instant stored = saved.getUpdatedAt();
+        assertThat(stored).isAfter(previousUpdatedAt);
         String response = result.getResponse().getContentAsString();
-        assertThat(response).contains("\"updatedAt\":\"" + stored.toString());
+        Instant returned = Instant.parse(JsonPath.read(response, "$.updatedAt"));
+        // DATETIME(6)은 마이크로초 단위로 저장하지만 응답에는 나노초가 남을 수 있다.
+        assertThat(Duration.between(stored, returned).abs()).isLessThan(Duration.ofNanos(1_000));
     }
 
     @Test
