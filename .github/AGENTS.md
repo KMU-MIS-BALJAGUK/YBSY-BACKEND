@@ -32,6 +32,8 @@
 
 ## CI / CD
 
-- `.github/workflows/ci.yml`: PR과 `main` push마다 JDK 21로 `./gradlew build` 실행.
+- `.github/workflows/ci.yml`: PR과 `main` push마다 두 작업을 실행한다.
+  - `build`: JDK 21로 `./gradlew build` (H2로 전체 테스트)
+  - `docker`: Docker 이미지를 만들고 `prod` 프로필과 실제 MySQL로 서버가 뜨는지 확인 (Flyway SQL 오류도 여기서 잡힌다)
 - 비밀 값이 필요한 워크플로는 GitHub Secrets만 사용하고, 로그에 출력하지 않는다.
 - 배포(CD)는 배포 환경이 정해지면 별도 이슈로 추가한다.
