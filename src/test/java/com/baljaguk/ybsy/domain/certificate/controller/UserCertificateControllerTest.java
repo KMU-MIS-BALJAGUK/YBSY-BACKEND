@@ -105,6 +105,8 @@ class UserCertificateControllerTest {
     }
     @Test @DisplayName("예정명을 선택한 학기에는 정식명으로 같은 공용 회차를 다시 선택할 수 없다")
     void equivalentRoundCannotBeSelectedTwice() throws Exception {
+        em.createNativeQuery("UPDATE certificates SET round='2027년 정기 1회 필기 (예정)' WHERE owner_id IS NULL AND name='정보처리기사' AND round='2027년 정기 1회 필기'").executeUpdate();
+        em.clear();
         var legacy = certificates.searchVisible(userId, "정보처리기사").stream()
                 .filter(c -> c.getRound().equals("2027년 정기 1회 필기 (예정)"))
                 .findFirst().orElseThrow();
@@ -116,7 +118,8 @@ class UserCertificateControllerTest {
         select(canonical.getId()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CERTIFICATE_ALREADY_SELECTED"));
         mvc.perform(get("/me/certificates").header("Authorization", auth))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].certificateId").value(legacy.getId()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].certificateId").value(legacy.getId()))
+                .andExpect(jsonPath("$[0].certificate.round").value("2027년 정기 1회 필기"));
     }
 
     @Test @DisplayName("공식 확인된 회차를 선택하고 소수 둘째 자리 학습 시간을 저장한다")
@@ -178,7 +181,7 @@ class UserCertificateControllerTest {
     @Test @DisplayName("공식 접수 기간이 확인된 정보처리 시험 기간을 미확인 시험일로 선택한다")
     void canChooseOfficialWindow() throws Exception {
         var cert = certificates.searchVisible(userId, "정보처리기사").stream()
-                .filter(c -> c.getRound().equals("2027년 정기 1회 필기 (예정)"))
+                .filter(c -> c.getRound().equals("2027년 정기 1회 필기"))
                 .findFirst().orElseThrow();
         select(cert.getId()).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.certificate.scheduleStatus").value("unverified"))

@@ -114,6 +114,8 @@ class CertificateRepositoryTest {
     @Test
     @DisplayName("공용 정식명과 예정명이 함께 있으면 정식명만 검색하고 개인 회차와 기존 ID는 유지한다")
     void hideDuplicateLegacyPublicRound() {
+        em.createNativeQuery("UPDATE certificates SET round='2027년 정기 1회 필기 (예정)' WHERE owner_id IS NULL AND name='정보처리기사' AND round='2027년 정기 1회 필기'").executeUpdate();
+        em.clear();
         Long me = user("legacy-search");
         var legacy = certificates.searchVisible(me, "정보처리기사").stream()
                 .filter(c -> c.getRound().equals("2027년 정기 1회 필기 (예정)") && c.getOwnerId() == null)
@@ -131,6 +133,8 @@ class CertificateRepositoryTest {
     @Test
     @DisplayName("정식명보다 예정명의 시험일이 확정된 경우 확정 회차를 검색한다")
     void verifiedLegacyPreferred() {
+        em.createNativeQuery("UPDATE certificates SET round='2027년 정기 1회 필기 (예정)' WHERE owner_id IS NULL AND name='정보처리기사' AND round='2027년 정기 1회 필기'").executeUpdate();
+        em.clear();
         Long me = user("legacy-verified");
         var legacy = certificates.searchVisible(me, "정보처리기사").stream()
                 .filter(c -> c.getOwnerId() == null && c.getRound().equals("2027년 정기 1회 필기 (예정)"))
@@ -146,6 +150,8 @@ class CertificateRepositoryTest {
     @Test
     @DisplayName("두 이름의 접수·시험 확인 상태 조합마다 더 정확한 회차만 검색한다")
     void duplicatePreferenceAcrossAllVerificationStates() {
+        em.createNativeQuery("UPDATE certificates SET round='2027년 정기 1회 필기 (예정)' WHERE owner_id IS NULL AND name='정보처리기사' AND round='2027년 정기 1회 필기'").executeUpdate();
+        em.clear();
         Long me = user("legacy-matrix");
         var legacy = em.createQuery("SELECT c FROM Certificate c WHERE c.ownerId IS NULL AND c.name=:name AND c.round=:round", Certificate.class)
                 .setParameter("name", "정보처리기사").setParameter("round", "2027년 정기 1회 필기 (예정)")

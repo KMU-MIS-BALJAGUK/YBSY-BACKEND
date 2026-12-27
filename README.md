@@ -54,6 +54,22 @@ IntelliJ에서는 `YbsyApplication`을 실행합니다(기본 프로필 `local`,
 
 테스트는 H2 메모리 DB로 돌아가서 MySQL 없이 실행됩니다.
 
+### 6. Docker 이미지 (운영 실행 방식)
+
+```powershell
+docker build -t ybsy-backend .
+```
+
+이미지는 `prod` 프로필로 실행됩니다. 비밀 값은 이미지에 넣지 않고 실행할 때 환경변수로 넘깁니다.
+
+| 환경변수 | 필수 | 설명 |
+|---|---|---|
+| `DB_URL` `DB_USERNAME` `DB_PASSWORD` | O | 없으면 서버가 뜨지 않음 |
+| `JWT_SECRET` | O | 없으면 서버가 뜨지 않음 |
+| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `GOOGLE_ALLOWED_REDIRECT_URIS` | 로그인에 필요 | 없어도 서버는 뜨지만 Google 로그인이 안 됨 |
+| `CORS_ALLOWED_ORIGINS` | 프론트 연결에 필요 | 운영 프론트 주소 |
+| `REFRESH_COOKIE_SAME_SITE` | 선택 | 프론트와 서버의 사이트가 다르면 `None` |
+
 ## 문서
 
 - [`AGENTS.md`](AGENTS.md) — 작업 규칙 (사람·AI 공용). 하위 폴더의 `AGENTS.md`가 영역별 규칙

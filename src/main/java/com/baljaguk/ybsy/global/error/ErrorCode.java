@@ -42,7 +42,6 @@ public enum ErrorCode {
     // 자격증 선택 (C)
     CERTIFICATE_OWN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "직접 추가한 자격증은 최대 20개입니다."),
     CERTIFICATE_DUPLICATED(HttpStatus.CONFLICT, "같은 이름과 회차의 자격증이 이미 있습니다."),
-    CERTIFICATE_SCHEDULE_UNVERIFIED(HttpStatus.CONFLICT, "공식 일정을 확인하지 않은 회차입니다."),
     CERTIFICATE_REGISTRATION_CLOSED(HttpStatus.CONFLICT, "접수가 마감된 회차입니다."),
     CERTIFICATE_ALREADY_SELECTED(HttpStatus.CONFLICT, "이번 학기에 이미 선택한 회차입니다."),
 
