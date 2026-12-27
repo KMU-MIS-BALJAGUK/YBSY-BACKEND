@@ -1,0 +1,6 @@
+# API_DOMAIN 의 HTTPS 인증서를 자동으로 발급·갱신하고, http 요청은 https 로 넘긴다.
+{$API_DOMAIN} {
+	# 한 번 접속한 브라우저는 다음부터 https 로만 접속한다.
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:8080
+}
