@@ -1,0 +1,9 @@
+# 기본은 모두 제외하고, 이미지를 만드는 데 필요한 것만 허용한다.
+# .env 같은 비밀 파일이 실수로 들어가는 것을 막는다.
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle
+!src
+src/test
