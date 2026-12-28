@@ -96,6 +96,7 @@ public class PlanService {
                 request.hoursPerWeek() == null ? plan.getHoursPerWeek() : request.hoursPerWeek(),
                 request.priority() == null ? plan.getPriority() : request.priority(), noExam, examOnly,
                 request.studyDays() == null ? plan.studyDays() : request.studyDayValues());
+        planRepository.flush(); // 수정 시각이 응답에도 반영되도록 JPA auditing을 실행한다.
         return PlanResponse.from(plan);
     }
 
@@ -116,6 +117,7 @@ public class PlanService {
     public PlanResponse stop(Long userId, Long id) {
         Plan plan = find(userId, semesterService.lockCurrentForPlans(userId).id(), id);
         plan.stop(Instant.now(clock));
+        planRepository.flush();
         return PlanResponse.from(plan);
     }
 
@@ -123,6 +125,7 @@ public class PlanService {
     public PlanResponse restart(Long userId, Long id) {
         Plan plan = find(userId, semesterService.lockCurrentForPlans(userId).id(), id);
         plan.restart();
+        planRepository.flush();
         return PlanResponse.from(plan);
     }
 
