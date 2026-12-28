@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +19,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "학기", description = "학기 목록 · 학기 설정 · 학기 전환")
+@Tag(name = "학기", description = "학기 목록 · 학기 설정 · 학기 전환 · 다음 학기 시작")
 @RestController
 @RequestMapping("/semesters")
 @RequiredArgsConstructor
@@ -48,6 +50,17 @@ public class SemesterController {
     public SemesterSettingsResponse updateCurrentSettings(@Parameter(hidden = true) @CurrentUserId Long userId,
                                                   @Valid @RequestBody SemesterSettingsRequest request) {
         return semesterService.updateCurrentSettings(userId, request);
+    }
+
+    @Operation(
+            summary = "다음 학기 시작",
+            description = """
+                    새 학기를 만들어 지금 학기로 바꾼다. 시험 주차·공부 성향·요일별 시간은 지금 학기에서 이어 쓰고 개강일만 비운다.
+                    떠나는 학기가 설정도 안 끝낸 빈 학기면 지운다. 응답은 새 학기(개강일 null)이고, 프론트는 온보딩(학기 설정)으로 보낸다.""")
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public SemesterResponse startNextSemester(@Parameter(hidden = true) @CurrentUserId Long userId) {
+        return semesterService.startNextSemester(userId);
     }
 
     @Operation(

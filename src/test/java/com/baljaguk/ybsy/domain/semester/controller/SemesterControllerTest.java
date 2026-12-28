@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.baljaguk.ybsy.domain.semester.entity.DailyHours;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
+import com.baljaguk.ybsy.domain.semester.entity.StudyStyle;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
 import com.baljaguk.ybsy.domain.semester.service.SemesterService;
 import com.baljaguk.ybsy.domain.user.entity.Profile;
@@ -22,13 +24,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 학기 목록·전환 (원본 semesters.ts, switch_semester). 실제 요청(MockMvc)으로 확인한다. */
+/** 학기 목록·전환·다음 학기 시작 (원본 semesters.ts, switch_semester, start_next_semester). 실제 요청(MockMvc)으로 확인한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -170,6 +173,100 @@ class SemesterControllerTest {
         call(post("/semesters/{id}/switch", 999_999L), me)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("SEMESTER_NOT_FOUND"));
+    }
+
+    // ── POST /semesters ──────────────────────────────────
+
+    @Test
+    @DisplayName("다음 학기를 시작하면 201 이고, 설정을 이어 쓰되 개강일은 빈 새 학기가 지금 학기가 된다")
+    void startNextSemester() throws Exception {
+        // given: 설정을 마친 학기
+        User me = signUp("sub-1", "me@gmail.com");
+        Long first = currentSemesterOf(me);
+        semesterRepository.findById(first).orElseThrow()
+                .changeSettings(LocalDate.of(2026, 9, 1), 7, 14, StudyStyle.CRAM, new DailyHours(1, 2, 3, 4, 5, 6, 0));
+        flushAndClear();
+
+        // when
+        ResultActions result = call(post("/semesters"), me);
+
+        // then
+        flushAndClear();
+        Long next = currentSemesterOf(me);
+        assertThat(next).isNotEqualTo(first);
+        assertThat(semesterRepository.findById(first)).isPresent();
+        result.andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(next))
+                .andExpect(jsonPath("$.current").value(true))
+                .andExpect(jsonPath("$.semesterStart").doesNotExist())
+                .andExpect(jsonPath("$.midtermWeek").value(7))
+                .andExpect(jsonPath("$.finalWeek").value(14))
+                .andExpect(jsonPath("$.studyStyle").value("cram"))
+                .andExpect(jsonPath("$.monHours").value(1))
+                .andExpect(jsonPath("$.tueHours").value(2))
+                .andExpect(jsonPath("$.wedHours").value(3))
+                .andExpect(jsonPath("$.thuHours").value(4))
+                .andExpect(jsonPath("$.friHours").value(5))
+                .andExpect(jsonPath("$.satHours").value(6))
+                .andExpect(jsonPath("$.sunHours").value(0));
+    }
+
+    @Test
+    @DisplayName("개강일이 없어도 계획이 있는 학기는 다음 학기를 시작할 때 지우지 않는다")
+    void startNextKeepsDraftWithPlans() throws Exception {
+        // given
+        User me = signUp("sub-1", "me@gmail.com");
+        Long draft = currentSemesterOf(me);
+        call(post("/plans").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title":"수학","type":"class","credits":3,"startWeek":1,"endWeek":8,
+                 "hoursPerWeek":3.5,"priority":"high","studyDays":[0,6],"examOnly":"final"}
+                """), me).andExpect(status().isCreated());
+
+        // when
+        call(post("/semesters"), me).andExpect(status().isCreated());
+
+        // then
+        flushAndClear();
+        assertThat(currentSemesterOf(me)).isNotEqualTo(draft);
+        assertThat(semesterRepository.findById(draft)).isPresent();
+    }
+
+    @Test
+    @DisplayName("다음 학기를 시작해도 다른 사용자의 학기는 그대로다")
+    void startNextDoesNotAffectOthers() throws Exception {
+        // given
+        User me = signUp("sub-1", "me@gmail.com");
+        User other = signUp("sub-2", "other@gmail.com");
+        Long others = currentSemesterOf(other);
+
+        // when
+        call(post("/semesters"), me).andExpect(status().isCreated());
+
+        // then
+        flushAndClear();
+        assertThat(currentSemesterOf(other)).isEqualTo(others);
+        assertThat(semesterRepository.findAllByUserIdInDisplayOrder(other.getId()))
+                .extracting(Semester::getId).containsExactly(others);
+    }
+
+    @Test
+    @DisplayName("지금 학기가 없으면 다음 학기 시작은 404 SEMESTER_NOT_FOUND")
+    void startNextWithoutCurrentSemester() throws Exception {
+        // given: 프로필만 있고 첫 학기는 없는 사용자
+        User me = userRepository.save(User.ofGoogle("sub-1", "me@gmail.com"));
+        profileRepository.save(Profile.createFor(me));
+
+        // when & then
+        call(post("/semesters"), me)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SEMESTER_NOT_FOUND"));
+        assertThat(semesterRepository.existsByUserId(me.getId())).isFalse();
+    }
+
+    @Test
+    @DisplayName("토큰 없이 다음 학기를 시작하면 401")
+    void startNextWithoutToken() throws Exception {
+        mockMvc.perform(post("/semesters")).andExpect(status().isUnauthorized());
     }
 
     // ── 도우미 ───────────────────────────────────────────
