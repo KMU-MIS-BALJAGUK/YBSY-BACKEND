@@ -47,8 +47,8 @@
 | 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
 | 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
 | 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
-| AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종, 저장 안 함, 프롬프트 인젝션 가드 | ⬜ |
-| AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회, UPSERT +1 | ⬜ |
+| AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종 중 `plan`·`available` 구현(#45), `timetable`·`onboarding`은 후속. 저장 안 함, 프롬프트 인젝션 가드. 요일별 시간은 배열 대신 `monHours`~`sunHours`. "기타" 유형은 내 유형과 함께 | 🟨 |
+| AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회(한국 날짜), UPSERT +1, 429 `AI_QUOTA_EXCEEDED` | 🟨 |
 
 ### C. 온보딩 · 계획 · 자격증
 
@@ -103,7 +103,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
 | `user_certificates` | `user_certificates` | C | BIGINT ID, 사용자·자격증·학기 조합 UNIQUE |
 | `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
-| `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE` |
+| `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE`. `day`·`count` → `usage_date`·`used_count` (SQL 키워드와 겹침) |
 
 ### PostgreSQL → MySQL 타입
 
@@ -132,7 +132,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `start_next_semester` | 다음 학기 시작 | `SemesterService.startNextSemester` | B | 🟨 |
 | `reset_current_semester` | 이번 학기 초기화 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
-| `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
+| `consume_ai_quota` | AI 하루 20회 | `AiQuotaService.consume` (P0031 → `AI_QUOTA_EXCEEDED`) | B | 🟨 |
 | `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService.create` 학기 행 잠금 후 집계, 409 `PLAN_LIMIT_EXCEEDED` | C | ✅ |
 | `save_onboarding_plans` | 온보딩 일괄 저장 | `OnboardingService` | C | 🟨 |
 | `enforce_own_certificate_limit` | 직접 추가 자격증 20개 | `CustomCertificateService` | C | 🟨 |

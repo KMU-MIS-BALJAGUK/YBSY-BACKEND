@@ -67,6 +67,7 @@ docker build -t ybsy-backend .
 | `DB_URL` `DB_USERNAME` `DB_PASSWORD` | O | 없으면 서버가 뜨지 않음 |
 | `JWT_SECRET` | O | 없으면 서버가 뜨지 않음 |
 | `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `GOOGLE_ALLOWED_REDIRECT_URIS` | 로그인에 필요 | 없어도 서버는 뜨지만 Google 로그인이 안 됨 |
+| `ANTHROPIC_API_KEY` | AI 추천에 필요 | 없어도 서버는 뜨지만 AI 추천이 503 |
 | `CORS_ALLOWED_ORIGINS` | 프론트 연결에 필요 | 운영 프론트 주소 |
 | `REFRESH_COOKIE_SAME_SITE` | 선택 | 프론트와 서버의 사이트가 다르면 `None` |
 

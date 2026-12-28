@@ -46,7 +46,14 @@ public enum ErrorCode {
     CERTIFICATE_ALREADY_SELECTED(HttpStatus.CONFLICT, "이번 학기에 이미 선택한 회차입니다."),
 
     // 학기 (B)
-    SEMESTER_NOT_FOUND(HttpStatus.NOT_FOUND, "학기를 찾을 수 없습니다."); // 원본 P0041. 남의 학기도 존재를 드러내지 않으려고 404
+    SEMESTER_NOT_FOUND(HttpStatus.NOT_FOUND, "학기를 찾을 수 없습니다."), // 원본 P0041. 남의 학기도 존재를 드러내지 않으려고 404
+
+    // AI (B)
+    AI_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "AI 추천은 하루 20번까지 쓸 수 있어요. 내일 다시 시도하세요."), // 원본 P0031
+    AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI 사용량이 많아요. 잠시 뒤 다시 시도하세요."),
+    AI_REFUSED(HttpStatus.UNPROCESSABLE_CONTENT, "이 설명으로는 추천하기 어려워요. 다르게 설명해 보세요."),
+    AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 AI 추천을 쓸 수 없어요. 직접 골라 주세요."),
+    AI_FAILED(HttpStatus.BAD_GATEWAY, "AI 추천을 받지 못했어요. 잠시 뒤 다시 시도하세요.");
 
     private final HttpStatus status;
     private final String message;
