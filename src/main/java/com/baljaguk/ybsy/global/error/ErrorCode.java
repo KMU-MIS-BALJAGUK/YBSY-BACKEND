@@ -39,6 +39,12 @@ public enum ErrorCode {
     PLAN_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "1~16주차 안에서 시작과 끝을 주차 또는 날짜로 입력하세요."),
     PLAN_INVALID_CLASS_OPTION(HttpStatus.BAD_REQUEST, "수업 학점과 시험 옵션을 확인하세요."),
 
+    // 자격증 선택 (C)
+    CERTIFICATE_OWN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "직접 추가한 자격증은 최대 20개입니다."),
+    CERTIFICATE_DUPLICATED(HttpStatus.CONFLICT, "같은 이름과 회차의 자격증이 이미 있습니다."),
+    CERTIFICATE_REGISTRATION_CLOSED(HttpStatus.CONFLICT, "접수가 마감된 회차입니다."),
+    CERTIFICATE_ALREADY_SELECTED(HttpStatus.CONFLICT, "이번 학기에 이미 선택한 회차입니다."),
+
     // 학기 (B)
     SEMESTER_NOT_FOUND(HttpStatus.NOT_FOUND, "학기를 찾을 수 없습니다."), // 원본 P0041. 남의 학기도 존재를 드러내지 않으려고 404
 
