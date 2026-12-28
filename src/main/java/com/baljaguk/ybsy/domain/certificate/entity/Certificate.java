@@ -40,9 +40,17 @@ public class Certificate extends BaseTimeEntity {
     @Column(nullable = false)
     private LocalDate examDate;
 
+    /** null은 기존 데이터의 출처 미상이다. */
+    private Boolean applyStartInferred;
+    private Boolean applyEndInferred;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ScheduleStatus scheduleStatus = ScheduleStatus.UNVERIFIED;
+
+    /** 공용 회차 접수 기간이 공식 공고와 대조됐는지. */
+    @Column(nullable = false)
+    private boolean registrationVerified;
 
     /** 시험 기간 종료일. null이면 별도 기간 정보가 없다. */
     private LocalDate examEndDate;
@@ -91,6 +99,21 @@ public class Certificate extends BaseTimeEntity {
         certificate.sourceUrl = sourceUrl;
         certificate.ownerId = ownerId;
         return certificate;
+    }
+
+    public static Certificate custom(String name, String round, LocalDate applyStart, LocalDate applyEnd,
+                                     LocalDate examDate, int prepWeeks, BigDecimal hours, String sourceUrl,
+                                     Long ownerId, boolean startInferred, boolean endInferred) {
+        if (ownerId == null) throw new IllegalArgumentException("직접 추가 회차의 소유자가 필요합니다.");
+        Certificate certificate = of(name, round, applyStart, applyEnd, examDate, prepWeeks, hours, sourceUrl, ownerId);
+        certificate.applyStartInferred = startInferred;
+        certificate.applyEndInferred = endInferred;
+        return certificate;
+    }
+
+    /** VERIFIED 공용 회차는 기존 계약상 접수 기간과 단일 시험일이 모두 공식 확인된 상태다. */
+    public boolean isRegistrationVerified() {
+        return !isCustom() && (registrationVerified || scheduleStatus == ScheduleStatus.VERIFIED);
     }
 
     public boolean isCustom() {
