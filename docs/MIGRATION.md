@@ -40,7 +40,7 @@
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
 | 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 변경 시 날짜 기반 계획 주차도 같은 트랜잭션에서 재계산 | 🟨 |
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
-| 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 설정 일부 이어 씀, 개강일만 비움 | ⬜ |
+| 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 시험 주차·공부 성향·요일별 시간 이어 씀, 개강일만 비움. 새 학기를 지금 학기로, 떠나는 빈 학기는 삭제(전환과 같은 규칙) (`SemesterService.startNextSemester`) | 🟨 |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
 | 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
 | 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자 | ⬜ |
@@ -129,7 +129,8 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
 | `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 자격증·기록은 각 PR에서 연동 | B·C | 🟨 |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
-| `start_next_semester`, `reset_current_semester` | 학기 관리 | `SemesterService` | B | ⬜ |
+| `start_next_semester` | 다음 학기 시작 | `SemesterService.startNextSemester` | B | 🟨 |
+| `reset_current_semester` | 이번 학기 초기화 | `SemesterService` | B | ⬜ |
 | `enforce_category_limit` | 내 유형 10개 | `CategoryService` | B | ⬜ |
 | `consume_ai_quota` | AI 하루 20회 | `AiQuotaService` | B | ⬜ |
 | `enforce_plan_limit` | 계획 30개 (P0030) | `PlanService.create` 학기 행 잠금 후 집계, 409 `PLAN_LIMIT_EXCEEDED` | C | ✅ |

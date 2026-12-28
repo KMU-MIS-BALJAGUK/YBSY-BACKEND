@@ -104,6 +104,25 @@ public class Semester extends BaseTimeEntity {
         return new Semester(userId);
     }
 
+    /**
+     * 다음 학기 (원본 start_next_semester). 시험 주차·공부 성향·요일별 시간은 이전 학기에서 이어 쓰고, 개강일만 비운다.
+     * 개강일이 비어 있으니 온보딩(설정) 중인 학기가 된다.
+     */
+    public static Semester nextOf(Semester previous) {
+        Semester next = new Semester(previous.userId);
+        next.midtermWeek = previous.midtermWeek;
+        next.finalWeek = previous.finalWeek;
+        next.studyStyle = previous.studyStyle;
+        next.monHours = previous.monHours;
+        next.tueHours = previous.tueHours;
+        next.wedHours = previous.wedHours;
+        next.thuHours = previous.thuHours;
+        next.friHours = previous.friHours;
+        next.satHours = previous.satHours;
+        next.sunHours = previous.sunHours;
+        return next;
+    }
+
     /** 개강일을 정했는지. 정하지 않은 학기는 온보딩(설정) 중인 학기다. */
     public boolean hasStartDate() {
         return semesterStart != null;

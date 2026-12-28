@@ -73,6 +73,7 @@ docker build -t ybsy-backend .
 ## 문서
 
 - [`AGENTS.md`](AGENTS.md) — 작업 규칙 (사람·AI 공용). 하위 폴더의 `AGENTS.md`가 영역별 규칙
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — 운영 서버 배포 순서
 - [`docs/MIGRATION.md`](docs/MIGRATION.md) — 원본 기능 ↔ 이 서버 대응표, 도메인 담당, 인증 설계
 - [`.github/AGENTS.md`](.github/AGENTS.md) — 이슈·브랜치·커밋·PR 규칙
 
