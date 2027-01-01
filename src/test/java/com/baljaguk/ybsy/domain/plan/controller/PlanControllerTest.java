@@ -3,6 +3,7 @@ package com.baljaguk.ybsy.domain.plan.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,7 +16,10 @@ import com.baljaguk.ybsy.domain.user.entity.User;
 import com.baljaguk.ybsy.domain.user.repository.ProfileRepository;
 import com.baljaguk.ybsy.domain.user.repository.UserRepository;
 import com.baljaguk.ybsy.global.security.jwt.JwtTokenProvider;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,6 +91,33 @@ class PlanControllerTest {
                 .andExpect(jsonPath("$[0].studyDays[0]").value(0))
                 .andExpect(jsonPath("$[0].studyDays[1]").value(6))
                 .andExpect(jsonPath("$[0].examOnly").value("final"));
+    }
+
+    @Test
+    @DisplayName("계획 생성과 수정 응답의 시각은 저장된 시각과 일치한다")
+    void responseContainsPersistedTimestamps() throws Exception {
+        create(BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+        em.flush();
+        Long id = plans.findAllByUserIdAndSemesterIdOrderByTypeAscPeriodStartWeekAscIdAsc(userId, semesterId).getFirst().getId();
+        Instant previousUpdatedAt = Instant.parse("2000-01-01T00:00:00Z");
+        em.createNativeQuery("UPDATE plans SET updated_at = :updatedAt WHERE id = :id")
+                .setParameter("updatedAt", previousUpdatedAt).setParameter("id", id).executeUpdate();
+        em.clear();
+        var result = mvc.perform(patch("/plans/{id}", id).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"수정한 수학\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("수정한 수학"))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty()).andReturn();
+        em.clear();
+        var saved = plans.findById(id).orElseThrow();
+        assertThat(saved.getTitle()).isEqualTo("수정한 수학");
+        Instant stored = saved.getUpdatedAt();
+        assertThat(stored).isAfter(previousUpdatedAt);
+        String response = result.getResponse().getContentAsString();
+        Instant returned = Instant.parse(JsonPath.read(response, "$.updatedAt"));
+        // DATETIME(6)은 마이크로초 단위로 저장하지만 응답에는 나노초가 남을 수 있다.
+        assertThat(Duration.between(stored, returned).abs()).isLessThan(Duration.ofNanos(1_000));
     }
 
     @Test
