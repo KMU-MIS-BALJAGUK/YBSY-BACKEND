@@ -1,5 +1,6 @@
 package com.baljaguk.ybsy.domain.semester.service;
 
+import com.baljaguk.ybsy.domain.certificate.service.UserCertificateQueryService;
 import com.baljaguk.ybsy.domain.plan.service.PlanQueryService;
 import com.baljaguk.ybsy.domain.plan.service.PlanWeekRecalculationService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
@@ -29,6 +30,7 @@ public class SemesterService {
 
     private final SemesterRepository semesterRepository;
     private final PlanQueryService planQueryService;
+    private final UserCertificateQueryService userCertificateQueryService;
     private final PlanWeekRecalculationService planWeeks;
     // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
     private final CurrentSemesterService currentSemesterService;
@@ -107,12 +109,29 @@ public class SemesterService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
 
         currentSemesterService.change(userId, target.getId());
+        deleteIfEmptyDraft(userId, leavingId, target.getId());
+    }
 
-        if (leavingId != null && !leavingId.equals(target.getId())) {
-            semesterRepository.findLockedByIdAndUserId(leavingId, userId)
-                    .filter(this::isEmptyDraft)
-                    .ifPresent(semesterRepository::delete);
-        }
+    /**
+     * 다음 학기 시작 (POST /semesters, 원본 start_next_semester).
+     *
+     * <ol>
+     *   <li>지금 학기 설정 중 시험 주차·공부 성향·요일별 시간을 이어 쓴 새 학기를 만든다. 개강일만 비운다.</li>
+     *   <li>새 학기를 지금 학기로 바꾼다.</li>
+     *   <li>떠나는 학기가 빈 학기면 지운다 (학기 전환과 같은 규칙). "다음 학기 시작"을 연달아 눌러도 빈 학기가 쌓이지 않는다.</li>
+     * </ol>
+     *
+     * @return 새 학기 ({@code current = true})
+     * @throws BusinessException SEMESTER_NOT_FOUND 지금 학기가 없음
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SemesterResponse startNextSemester(Long userId) {
+        Semester current = findCurrent(userId, true);
+        Semester next = semesterRepository.save(Semester.nextOf(current));
+
+        currentSemesterService.change(userId, next.getId());
+        deleteIfEmptyDraft(userId, current.getId(), next.getId());
+        return SemesterResponse.of(next, true);
     }
 
     /**
@@ -134,6 +153,16 @@ public class SemesterService {
         var result = startChanged ? planWeeks.recalculate(userId, current.getId(), request.semesterStart())
                 : PlanWeekRecalculationService.Result.unchanged();
         return SemesterSettingsResponse.of(current, result);
+    }
+
+    /** 지금 학기에서 떠난 학기({@code leavingId})가 빈 학기면 지운다. 새로 고른 학기와 같으면 그대로 둔다. */
+    private void deleteIfEmptyDraft(Long userId, Long leavingId, Long newCurrentId) {
+        if (leavingId == null || leavingId.equals(newCurrentId)) {
+            return;
+        }
+        semesterRepository.findLockedByIdAndUserId(leavingId, userId)
+                .filter(this::isEmptyDraft)
+                .ifPresent(semesterRepository::delete);
     }
 
     /** 학기 파일의 시험 주차·요일별 시간을 지금 학기에 넣는다. 개강일이 그대로라 계획 주차는 다시 계산하지 않는다. */
@@ -161,8 +190,9 @@ public class SemesterService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
     }
 
-    // TODO: user_certificates와 study_logs가 생기면 각 데이터가 없는지도 확인한다.
+    // TODO: study_logs가 생기면 기록이 없는지도 확인한다.
     private boolean isEmptyDraft(Semester semester) {
-        return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId());
+        return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId())
+                && !userCertificateQueryService.hasSelections(semester.getUserId(), semester.getId());
     }
 }
