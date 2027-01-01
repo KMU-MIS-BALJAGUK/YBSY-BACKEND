@@ -44,6 +44,9 @@ app:
     client-secret: ${GOOGLE_CLIENT_SECRET:}
     # 쉼표로 구분. 프론트가 보낸 redirectUri 가 이 목록에 있어야 한다 (NFR-SEC-4)
     allowed-redirect-uris: ${GOOGLE_ALLOWED_REDIRECT_URIS:http://localhost:5173/auth/callback}
+  claude:
+    # 비어 있어도 서버는 뜬다. AI 추천만 503 AI_UNAVAILABLE 이 된다.
+    api-key: ${ANTHROPIC_API_KEY:}
 
 management:
   endpoints:
