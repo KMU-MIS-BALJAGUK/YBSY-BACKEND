@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** 추천 종류. 원본의 timetable·onboarding 은 후속 이슈에서 추가한다. */
+/** 시간 추천 종류. 원본의 timetable 은 입력과 답이 달라 POST /ai/timetable 로 나눴다. onboarding 은 후속 이슈(#48). */
 public enum AiEstimateKind {
     /** 계획 하나의 주당 시간. */
     PLAN,

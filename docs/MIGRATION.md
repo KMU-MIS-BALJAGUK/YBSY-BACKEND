@@ -47,8 +47,9 @@
 | 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
 | 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
 | 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
-| AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종 중 `plan`·`available` 구현(#45), `timetable`·`onboarding`은 후속. 저장 안 함, 프롬프트 인젝션 가드. 요일별 시간은 배열 대신 `monHours`~`sunHours`. "기타" 유형은 내 유형과 함께 | 🟨 |
-| AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회(한국 날짜), UPSERT +1, 429 `AI_QUOTA_EXCEEDED` | 🟨 |
+| AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종 중 `plan`·`available` 구현(#45), `timetable`은 아래 `/ai/timetable`로 분리, `onboarding`은 후속(#48). 저장 안 함, 프롬프트 인젝션 가드. 요일별 시간은 배열 대신 `monHours`~`sunHours`. "기타" 유형은 내 유형과 함께 | 🟨 |
+| AI 시간표 읽기 | Edge Function `estimate-hours` (`timetable`) | `POST /ai/timetable` | 글 4,000자·캡처(base64 약 3MB) 중 하나 이상. 수업 15개까지, 이름 중복 제거, 저장 안 함. 원본과 달리 이미지 형식이 틀리면 글이 있어도 400 (`AiTimetableService`) (#47) | 🟨 |
+| AI 횟수 차감 | `rpc('consume_ai_quota')` | (모든 `/ai/*` 안) | 하루 20회(한국 날짜), UPSERT +1, 429 `AI_QUOTA_EXCEEDED` | 🟨 |
 
 ### C. 온보딩 · 계획 · 자격증
 

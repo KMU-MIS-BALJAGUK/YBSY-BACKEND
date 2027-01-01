@@ -2,7 +2,10 @@ package com.baljaguk.ybsy.domain.ai.controller;
 
 import com.baljaguk.ybsy.domain.ai.dto.AiEstimateRequest;
 import com.baljaguk.ybsy.domain.ai.dto.AiEstimateResponse;
+import com.baljaguk.ybsy.domain.ai.dto.AiTimetableRequest;
+import com.baljaguk.ybsy.domain.ai.dto.AiTimetableResponse;
 import com.baljaguk.ybsy.domain.ai.service.AiEstimateService;
+import com.baljaguk.ybsy.domain.ai.service.AiTimetableService;
 import com.baljaguk.ybsy.global.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,13 +17,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "AI", description = "AI 시간 추천")
+@Tag(name = "AI", description = "AI 시간 추천·시간표 읽기")
 @RestController
 @RequestMapping("/ai")
 @RequiredArgsConstructor
 public class AiController {
 
     private final AiEstimateService aiEstimateService;
+    private final AiTimetableService aiTimetableService;
 
     @Operation(
             summary = "AI 시간 추천",
@@ -34,5 +38,18 @@ public class AiController {
     public AiEstimateResponse estimate(@Parameter(hidden = true) @CurrentUserId Long userId,
                                        @Valid @RequestBody AiEstimateRequest request) {
         return aiEstimateService.estimate(userId, request);
+    }
+
+    @Operation(
+            summary = "AI 시간표 읽기",
+            description = """
+                    시간표 글(text)이나 캡처(image)에서 수업 이름·학점·시간을 읽는다. 저장하지 않는다. 사용자가 고친 뒤 POST /plans/bulk 로 저장한다.
+                    image.data 는 base64 글자만 보낸다("data:image/jpeg;base64," 는 빼기). 긴 변 1600px 정도의 JPEG 로 줄여서 보내는 것을 권한다.
+                    학점이나 시간이 안 보이면 null, 수업을 하나도 못 읽으면 빈 배열이다.
+                    하루 20회를 /ai/estimate 와 같이 쓴다. 횟수가 줄어드는 조건과 오류 코드도 같다.""")
+    @PostMapping("/timetable")
+    public AiTimetableResponse timetable(@Parameter(hidden = true) @CurrentUserId Long userId,
+                                         @Valid @RequestBody AiTimetableRequest request) {
+        return aiTimetableService.read(userId, request);
     }
 }

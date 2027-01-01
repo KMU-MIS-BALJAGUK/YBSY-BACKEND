@@ -24,8 +24,6 @@ import tools.jackson.databind.JsonNode;
 public class RestClaudeClient implements ClaudeClient {
 
     private static final String API_VERSION = "2026-10-21";
-    /** 생각하는 토큰도 여기 포함된다. 답은 짧지만 여유를 둔다 (원본과 같은 값). */
-    private static final int MAX_TOKENS = 2000;
 
     private final ClaudeProperties properties;
     private final RestClient restClient;
@@ -48,12 +46,12 @@ public class RestClaudeClient implements ClaudeClient {
     public String ask(Prompt prompt) {
         Map<String, Object> request = Map.of(
                 "model", properties.model(),
-                "max_tokens", MAX_TOKENS,
+                "max_tokens", prompt.maxTokens(),
                 "system", prompt.system(),
                 "output_config", Map.of(
                         "effort", "low",
                         "format", Map.of("type", "json_schema", "schema", prompt.jsonSchema())),
-                "messages", List.of(Map.of("role", "user", "content", prompt.user())));
+                "messages", List.of(Map.of("role", "user", "content", content(prompt))));
 
         JsonNode response;
         try {
@@ -79,6 +77,17 @@ public class RestClaudeClient implements ClaudeClient {
             throw new BusinessException(ErrorCode.AI_FAILED);
         }
         return readText(prompt.label(), response);
+    }
+
+    /** 글만 있으면 글자 그대로, 이미지가 있으면 이미지 → 글 순서의 블록 목록으로 보낸다. */
+    private Object content(Prompt prompt) {
+        if (prompt.image() == null) {
+            return prompt.user();
+        }
+        return List.of(
+                Map.of("type", "image", "source", Map.of(
+                        "type", "base64", "media_type", prompt.image().mediaType(), "data", prompt.image().data())),
+                Map.of("type", "text", "text", prompt.user()));
     }
 
     private String readText(String label, JsonNode response) {
