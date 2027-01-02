@@ -75,7 +75,7 @@ public class PlanController {
     @PostMapping("/{id}/restart")
     public PlanResponse restart(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { return planService.restart(userId, id); }
 
-    @Operation(summary = "계획 삭제", description = "학습 기록 삭제 연동은 기록 도메인 구현 후 적용합니다.")
+    @Operation(summary = "계획 삭제", description = "이 계획의 학습 기록도 함께 삭제됩니다.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { planService.delete(userId, id); }

@@ -6,8 +6,10 @@ import com.baljaguk.ybsy.domain.plan.service.PlanWeekRecalculationService;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterResponse;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsRequest;
 import com.baljaguk.ybsy.domain.semester.dto.SemesterSettingsResponse;
+import com.baljaguk.ybsy.domain.semester.entity.DailyHours;
 import com.baljaguk.ybsy.domain.semester.entity.Semester;
 import com.baljaguk.ybsy.domain.semester.repository.SemesterRepository;
+import com.baljaguk.ybsy.domain.studylog.service.StudyLogQueryService;
 import com.baljaguk.ybsy.domain.user.service.CurrentSemesterService;
 import com.baljaguk.ybsy.global.error.BusinessException;
 import com.baljaguk.ybsy.global.error.ErrorCode;
@@ -31,6 +33,7 @@ public class SemesterService {
     private final PlanQueryService planQueryService;
     private final UserCertificateQueryService userCertificateQueryService;
     private final PlanWeekRecalculationService planWeeks;
+    private final StudyLogQueryService studyLogQueryService;
     // 지금 학기(profiles, A 테이블)는 user 도메인 서비스로만 다룬다. UserService 가 아닌 이유는 CurrentSemesterService 주석 참고.
     private final CurrentSemesterService currentSemesterService;
 
@@ -164,6 +167,12 @@ public class SemesterService {
                 .ifPresent(semesterRepository::delete);
     }
 
+    /** 학기 파일의 시험 주차·요일별 시간을 지금 학기에 넣는다. 개강일이 그대로라 계획 주차는 다시 계산하지 않는다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void applyImportedSettings(Long userId, int midtermWeek, int finalWeek, DailyHours dailyHours) {
+        findCurrent(userId, true).applyImportedSettings(midtermWeek, finalWeek, dailyHours);
+    }
+
     /** 계획 목록은 현재 학기가 본인 소유인지 확인한 후 조회한다. */
     public SemesterResponse currentForPlans(Long userId) {
         return SemesterResponse.of(findCurrent(userId, false), true);
@@ -183,9 +192,9 @@ public class SemesterService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_NOT_FOUND));
     }
 
-    // TODO: study_logs가 생기면 기록이 없는지도 확인한다.
     private boolean isEmptyDraft(Semester semester) {
         return !semester.hasStartDate() && !planQueryService.hasPlans(semester.getUserId(), semester.getId())
-                && !userCertificateQueryService.hasSelections(semester.getUserId(), semester.getId());
+                && !userCertificateQueryService.hasSelections(semester.getUserId(), semester.getId())
+                && !studyLogQueryService.hasLogs(semester.getUserId(), semester.getId());
     }
 }
