@@ -42,11 +42,11 @@
 | 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일·계획·고른 자격증·기록이 모두 없을 때만 삭제 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 시험 주차·공부 성향·요일별 시간 이어 씀, 개강일만 비움. 새 학기를 지금 학기로, 떠나는 빈 학기는 삭제(전환과 같은 규칙) (`SemesterService.startNextSemester`) | 🟨 |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
-| 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | **한 트랜잭션으로** | ⬜ |
+| 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | `SemesterImportService` 한 트랜잭션. 파일은 원본 형식(v1) 그대로 받음. `custom`은 내 유형 전까지 `activity`. 원본과 달리 제목이 겹치면 전체 거절 | 🟨 |
 | 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자, 삭제하면 계획은 "기타"로 (#52) | 🟨 |
-| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
-| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
-| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
+| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 본인·지금 학기만, 날짜순. `from`·`to`는 각각 생략 가능, 둘 다 없으면 학기 전체 (`StudyLogService.list`) (#43) | 🟨 |
+| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄. 학기 행을 잠그고 조회 후 저장 (`StudyLogService.save`). 계획은 본인·지금 학기 것, 자격증은 공용·본인 것만 (#43) | 🟨 |
+| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | 본인·지금 학기만, 그 외 404 (#43) | 🟨 |
 | AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종 중 `plan`·`available` 구현(#45), `timetable`·`onboarding`은 후속. 저장 안 함, 프롬프트 인젝션 가드. 요일별 시간은 배열 대신 `monHours`~`sunHours`. 계획 유형은 `custom`("기타 일정")까지 네 가지(#52) | 🟨 |
 | AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회(한국 날짜), UPSERT +1, 429 `AI_QUOTA_EXCEEDED` | 🟨 |
 
