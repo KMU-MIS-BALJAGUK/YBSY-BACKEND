@@ -20,7 +20,22 @@ public interface ClaudeClient {
      * @param system     역할과 규칙
      * @param user       사용자 글
      * @param jsonSchema 답의 형식
+     * @param maxTokens  답의 최대 길이. 생각하는 토큰도 포함되므로 여유를 둔다
+     * @param image      같이 보여 줄 이미지. 없으면 null
      */
-    record Prompt(String label, String system, String user, Map<String, Object> jsonSchema) {
+    record Prompt(String label, String system, String user, Map<String, Object> jsonSchema, int maxTokens, Image image) {
+
+        private static final int DEFAULT_MAX_TOKENS = 2000; // 원본과 같은 값
+
+        public Prompt(String label, String system, String user, Map<String, Object> jsonSchema) {
+            this(label, system, user, jsonSchema, DEFAULT_MAX_TOKENS, null);
+        }
+    }
+
+    /**
+     * @param mediaType image/jpeg 등
+     * @param data      base64
+     */
+    record Image(String mediaType, String data) {
     }
 }

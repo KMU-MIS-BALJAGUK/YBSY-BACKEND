@@ -88,6 +88,29 @@ class RestClaudeClientTest {
         assertThat(sent.path("output_config").path("format").path("schema").path("type").asString()).isEqualTo("object");
     }
 
+    @Test
+    @DisplayName("이미지가 있으면 이미지 → 글 순서의 블록으로 보낸다")
+    void askWithImage() {
+        // given
+        responseBody = answer("end_turn", "{\"type\":\"text\",\"text\":\"{}\"}");
+
+        // when
+        client(Duration.ofSeconds(5)).ask(new ClaudeClient.Prompt("timetable", "시스템 글", "사용자 글",
+                Map.of("type", "object"), 4000, new ClaudeClient.Image("image/png", "aGVsbG8=")));
+
+        // then
+        JsonNode sent = JsonMapper.shared().readTree(requestBody);
+        JsonNode content = sent.path("messages").path(0).path("content");
+        assertThat(sent.path("max_tokens").asInt()).isEqualTo(4000);
+        assertThat(content.size()).isEqualTo(2);
+        assertThat(content.path(0).path("type").asString()).isEqualTo("image");
+        assertThat(content.path(0).path("source").path("type").asString()).isEqualTo("base64");
+        assertThat(content.path(0).path("source").path("media_type").asString()).isEqualTo("image/png");
+        assertThat(content.path(0).path("source").path("data").asString()).isEqualTo("aGVsbG8=");
+        assertThat(content.path(1).path("type").asString()).isEqualTo("text");
+        assertThat(content.path(1).path("text").asString()).isEqualTo("사용자 글");
+    }
+
     @ParameterizedTest(name = "{0} → {1}")
     @CsvSource({"429,AI_RATE_LIMITED", "401,AI_UNAVAILABLE", "403,AI_UNAVAILABLE", "400,AI_FAILED", "500,AI_FAILED", "529,AI_FAILED"})
     @DisplayName("Claude 의 오류 상태를 우리 오류 코드로 바꾼다")
