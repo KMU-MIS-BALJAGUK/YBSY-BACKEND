@@ -6,7 +6,9 @@ import java.util.Arrays;
 import java.util.Locale;
 
 public enum PlanType {
-    CLASS, ACTIVITY, PROJECT;
+    CLASS, ACTIVITY, PROJECT,
+    /** 내 유형. categoryId 가 없으면 "기타". */
+    CUSTOM;
 
     @JsonValue
     public String toJson() {

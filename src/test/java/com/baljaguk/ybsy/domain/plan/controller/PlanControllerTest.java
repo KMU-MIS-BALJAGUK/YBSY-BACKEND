@@ -259,7 +259,7 @@ class PlanControllerTest {
     }
 
     @Test
-    @DisplayName("소유자를 확인할 수 없는 내 유형 ID는 등록하지 않는다")
+    @DisplayName("custom이 아닌 계획에는 내 유형 ID를 지정할 수 없다")
     void unavailableCategory() throws Exception {
         create(BODY.replace("{", "{\"categoryId\":1,")).andExpect(status().isBadRequest());
     }

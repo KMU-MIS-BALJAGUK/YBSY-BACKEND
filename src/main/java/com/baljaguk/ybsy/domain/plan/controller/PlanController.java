@@ -39,7 +39,8 @@ public class PlanController {
     @Operation(summary = "계획 한 건 추가", description = """
             시작·종료 주차 또는 날짜 한 쌍을 입력합니다. 날짜와 주차를 함께 보내면 서로 일치해야 합니다. 요일은 월요일 0부터 일요일 6까지입니다.
             수업은 학점이 필수이며 시험 없음과 특정 시험만 보기를 함께 지정할 수 없습니다.
-            같은 학기에 같은 제목은 한 번만, 총 30개까지 등록할 수 있습니다. 내 유형은 연동 전입니다.
+            같은 학기에 같은 제목은 한 번만, 총 30개까지 등록할 수 있습니다.
+            내 유형은 type을 custom으로 하고 categoryId를 지정합니다. categoryId가 없으면 "기타"입니다. 없거나 남의 유형이면 404 CATEGORY_NOT_FOUND입니다.
             """)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -60,7 +61,7 @@ public class PlanController {
         return planService.createBulk(userId, request);
     }
 
-    @Operation(summary = "계획 수정", description = "변경할 필드만 보냅니다. 기간은 시작·끝 한 쌍을 보냅니다. 날짜와 주차를 함께 보내면 날짜로 계산한 주차와 같아야 합니다.")
+    @Operation(summary = "계획 수정", description = "변경할 필드만 보냅니다. 기간은 시작·끝 한 쌍을 보냅니다. type을 custom이 아닌 값으로 바꾸면 내 유형 연결은 풀립니다. 날짜와 주차를 함께 보내면 날짜로 계산한 주차와 같아야 합니다.")
     @PatchMapping("/{id}")
     public PlanResponse update(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id, @Valid @RequestBody PlanUpdateRequest request) {
         return planService.update(userId, id, request);
@@ -74,7 +75,7 @@ public class PlanController {
     @PostMapping("/{id}/restart")
     public PlanResponse restart(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { return planService.restart(userId, id); }
 
-    @Operation(summary = "계획 삭제", description = "학습 기록 삭제 연동은 기록 도메인 구현 후 적용합니다.")
+    @Operation(summary = "계획 삭제", description = "이 계획의 학습 기록도 함께 삭제됩니다.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@Parameter(hidden = true) @CurrentUserId Long userId, @PathVariable Long id) { planService.delete(userId, id); }

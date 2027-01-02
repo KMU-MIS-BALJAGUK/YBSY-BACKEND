@@ -12,7 +12,7 @@ public record AiEstimateRequest(
         @NotNull(message = "추천 종류를 고르세요.")
         AiEstimateKind kind,
 
-        @Schema(description = "계획 유형. plan 이면 필수", allowableValues = {"class", "activity", "project"}, example = "class")
+        @Schema(description = "계획 유형. plan 이면 필수", allowableValues = {"class", "activity", "project", "custom"}, example = "class")
         PlanType type,
 
         @Schema(description = "계획 이름. 30자가 넘으면 앞 30자만 쓴다", example = "자료구조")
