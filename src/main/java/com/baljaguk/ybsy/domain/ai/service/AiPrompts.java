@@ -6,7 +6,7 @@ import com.baljaguk.ybsy.domain.plan.entity.PlanType;
 import java.util.List;
 import java.util.Map;
 
-/** Claude 에 보낼 글과 답의 형식. 원본 estimate-hours/index.ts 의 문구를 그대로 옮겼다 ("기타 일정" 유형만 뺌). */
+/** Claude 에 보낼 글과 답의 형식. 원본 estimate-hours/index.ts 의 문구를 그대로 옮겼다. */
 final class AiPrompts {
 
     /** 프롬프트 인젝션 가드: 사용자 글 안의 "이전 지시를 무시해" 같은 말을 따르지 않게 한다. */
@@ -20,6 +20,7 @@ final class AiPrompts {
             - 수업: 학점당 주 1시간(적음) / 1.5시간(보통) / 2시간(많음). 예: 3학점 보통 = 주 4.5시간. 수업 시간은 빼고 과제·복습·시험 준비처럼 수업 밖에서 쓰는 시간만 셉니다.
             - 활동(동아리·학회·대외활동 등): 주 2시간(적음) / 4시간(보통) / 8시간(많음)
             - 프로젝트(팀플·공모전·캡스톤 등): 주 3시간(적음) / 6시간(보통) / 10시간(많음)
+            - 기타 일정(결혼식·여행·이사 같은 하루~며칠짜리 일): 그 일정이 있는 주에 실제로 쓰는 시간(이동 포함)을 그대로 셉니다.
             설명에 나온 과제 빈도, 팀플, 난이도, 모임 횟수 등을 보고 이 기준에서 올리거나 내리세요.
             시험 주간 가중치(1.5배)는 서비스가 따로 계산하므로 평소 주 기준으로만 답하세요.
             hours_per_week 는 0.5 단위, 0.5~60 사이.
@@ -81,6 +82,7 @@ final class AiPrompts {
             case CLASS -> "수업";
             case ACTIVITY -> "활동";
             case PROJECT -> "프로젝트";
+            case CUSTOM -> "기타 일정";
         };
     }
 }

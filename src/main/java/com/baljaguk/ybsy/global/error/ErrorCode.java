@@ -39,6 +39,11 @@ public enum ErrorCode {
     PLAN_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "1~16주차 안에서 시작과 끝을 주차 또는 날짜로 입력하세요."),
     PLAN_INVALID_CLASS_OPTION(HttpStatus.BAD_REQUEST, "수업 학점과 시험 옵션을 확인하세요."),
 
+    // 내 유형 (B)
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "내 유형을 찾을 수 없습니다."),
+    CATEGORY_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "내 유형은 10개까지 만들 수 있어요."), // 원본 P0032
+    CATEGORY_NAME_DUPLICATED(HttpStatus.CONFLICT, "같은 이름의 유형이 이미 있어요."),
+
     // 자격증 선택 (C)
     CERTIFICATE_OWN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "직접 추가한 자격증은 최대 20개입니다."),
     CERTIFICATE_DUPLICATED(HttpStatus.CONFLICT, "같은 이름과 회차의 자격증이 이미 있습니다."),

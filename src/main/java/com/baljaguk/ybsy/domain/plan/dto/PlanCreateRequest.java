@@ -5,6 +5,7 @@ import com.baljaguk.ybsy.domain.plan.entity.Plan;
 import com.baljaguk.ybsy.domain.plan.entity.PlanLoadLevel;
 import com.baljaguk.ybsy.domain.plan.entity.PlanPriority;
 import com.baljaguk.ybsy.domain.plan.entity.PlanType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -12,7 +13,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -33,7 +33,7 @@ public record PlanCreateRequest(
         LocalDate endDate,
         @NotNull @DecimalMin("0.5") @DecimalMax("60") BigDecimal hoursPerWeek,
         @NotNull PlanPriority priority,
-        @Null(message = "내 유형 연동 전에는 유형 ID를 지정할 수 없습니다.") Long categoryId,
+        @Schema(description = "내 유형 id. type 이 custom 일 때만. 없으면 \"기타\"") Long categoryId,
         Boolean noExam,
         ExamOnly examOnly,
         @JsonDeserialize(contentUsing = PlanIntegerDeserializer.class)
@@ -44,6 +44,12 @@ public record PlanCreateRequest(
         noExam = Boolean.TRUE.equals(noExam);
         if (loadLevel == null) loadLevel = PlanLoadLevel.NORMAL;
         if (studyDays == null) studyDays = List.of();
+    }
+
+    @Schema(hidden = true)
+    @AssertTrue(message = "내 유형은 type이 custom일 때만 지정할 수 있습니다.")
+    public boolean isCategoryOnlyForCustom() {
+        return categoryId == null || type == null || type == PlanType.CUSTOM;
     }
 
     @AssertTrue(message = "주당 시간은 0.5시간 단위로 입력하세요.")

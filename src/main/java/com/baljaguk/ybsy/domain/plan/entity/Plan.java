@@ -100,6 +100,12 @@ public class Plan extends BaseTimeEntity {
         this.priority = valid.priority; this.noExam = valid.noExam; this.examOnly = valid.examOnly; this.dayMask = valid.dayMask;
     }
 
+    /** 내 유형 연결. null 이면 "기타". 본인의 유형인지는 PlanService 가 먼저 확인한다. */
+    public void assignCategory(Long categoryId) {
+        if (categoryId != null && type != PlanType.CUSTOM) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        this.categoryId = categoryId;
+    }
+
     public void stop(Instant now) { if (stoppedAt == null) stoppedAt = now; }
     public void restart() { stoppedAt = null; }
 
