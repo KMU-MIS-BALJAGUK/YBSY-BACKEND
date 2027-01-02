@@ -20,4 +20,11 @@ public class CertificateService {
                 .map(CertificateResponse::from)
                 .toList();
     }
+
+    /** 이 사용자가 볼 수 있는 회차(공용 또는 직접 추가)인지. 학습 기록을 저장하기 전에 확인한다. */
+    public boolean isVisible(Long userId, Long certificateId) {
+        return certificateRepository.findById(certificateId)
+                .filter(certificate -> !certificate.isCustom() || userId.equals(certificate.getOwnerId()))
+                .isPresent();
+    }
 }
