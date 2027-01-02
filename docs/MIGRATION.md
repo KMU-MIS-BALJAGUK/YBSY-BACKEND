@@ -39,14 +39,14 @@
 |---|---|---|---|---|
 | 학기 목록 | `from('semesters').select` | `GET /semesters` | 개강일 순, 설정 중인 학기는 맨 뒤, 지금 학기에 `current` (`SemesterService.getMySemesters`) | 🟨 |
 | 학기 설정 수정 | `from('profiles').update` + `sync_current_semester` | `PUT /semesters/current` *(B 로 분리)* | 지금 학기 설정 전체 저장. 개강일 변경 시 날짜 기반 계획 주차도 같은 트랜잭션에서 재계산 | 🟨 |
-| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일과 계획이 모두 없을 때만 삭제. user_certificates·study_logs 추가 시 각 데이터도 확인 필요 | 🟨 |
+| 학기 전환 | `rpc('switch_semester')` | `POST /semesters/{id}/switch` | 빈 학기는 떠날 때 삭제, 남의 학기 404 `SEMESTER_NOT_FOUND`(원본 P0041) (`SemesterService.switchSemester`). 개강일·계획·고른 자격증·기록이 모두 없을 때만 삭제 | 🟨 |
 | 다음 학기 시작 | `rpc('start_next_semester')` | `POST /semesters` | 시험 주차·공부 성향·요일별 시간 이어 씀, 개강일만 비움. 새 학기를 지금 학기로, 떠나는 빈 학기는 삭제(전환과 같은 규칙) (`SemesterService.startNextSemester`) | 🟨 |
 | 이번 학기 초기화 | `rpc('reset_current_semester')` | `POST /semesters/current/reset` | 데모 계정 차단 | ⬜ |
 | 학기 파일 불러오기 | 화면에서 여러 번 insert | `POST /semesters/current/import` | `SemesterImportService` 한 트랜잭션. 파일은 원본 형식(v1) 그대로 받음. `custom`은 내 유형 전까지 `activity`. 원본과 달리 제목이 겹치면 전체 거절 | 🟨 |
 | 내 유형 목록·추가·삭제 | `from('plan_categories')` | `GET/POST /categories`, `DELETE /categories/{id}` | 10개 제한, 이름 1~10자 | ⬜ |
-| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 지금 학기만 | ⬜ |
-| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄 (UPSERT) | ⬜ |
-| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | | ⬜ |
+| 기록 목록 | `from('study_logs').select` | `GET /logs?from=&to=` | 본인·지금 학기만, 날짜순. `from`·`to`는 각각 생략 가능, 둘 다 없으면 학기 전체 (`StudyLogService.list`) (#43) | 🟨 |
+| 기록 저장 | 있으면 update, 없으면 insert | `PUT /logs` | 같은 날 같은 일은 한 줄. 학기 행을 잠그고 조회 후 저장 (`StudyLogService.save`). 계획은 본인·지금 학기 것, 자격증은 공용·본인 것만 (#43) | 🟨 |
+| 기록 삭제 | `from('study_logs').delete` | `DELETE /logs/{id}` | 본인·지금 학기만, 그 외 404 (#43) | 🟨 |
 | AI 추천 | Edge Function `estimate-hours` | `POST /ai/estimate` | kind 4종 중 `plan`·`available` 구현(#45), `timetable`·`onboarding`은 후속. 저장 안 함, 프롬프트 인젝션 가드. 요일별 시간은 배열 대신 `monHours`~`sunHours`. "기타" 유형은 내 유형과 함께 | 🟨 |
 | AI 횟수 차감 | `rpc('consume_ai_quota')` | (`/ai/estimate` 안) | 하루 20회(한국 날짜), UPSERT +1, 429 `AI_QUOTA_EXCEEDED` | 🟨 |
 
@@ -60,7 +60,7 @@
 | 계획 추가 | count 확인 후 insert | `POST /plans` | 201, 학기당 30개, semester_id 자동. 수업·활동·프로젝트 구현, 내 유형 연동 대기 (#23) | 🟨 |
 | 여러 계획 추가 (시간표) | `insert([...])` | `POST /plans/bulk` | 30개 제한과 전체 롤백 | 🟨 |
 | 계획 수정 / 그만두기 | `from('plans').update` | `PATCH /plans/{id}`, `POST /plans/{id}/stop`, `POST /plans/{id}/restart` | 본인·지금 학기만 | 🟨 |
-| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록 테이블 생성 시 삭제 연동 필요 | 🟨 |
+| 계획 삭제 | `from('plans').delete` | `DELETE /plans/{id}` | 기록도 함께 삭제 (`study_logs.plan_id` CASCADE) | 🟨 |
 | 개강일 변경 시 주차 재계산 | 화면에서 계획마다 update | (`PUT /semesters/current` 처리 중 서버가 일괄) | `PlanWeekRecalculationService`, B 담당 학기 API 응답 계약 검토 필요 | 🟨 |
 | 자격증 목록 | `from('certificates').select` | `GET /certificates?q=` | 공용 + 본인 직접 추가 회차. 이름 부분 검색, 이름·시험일·ID 순 (#25) | ✅ |
 | 내가 고른 회차 | `from('user_certificates')` | `GET/POST /me/certificates`, `PATCH/DELETE /me/certificates/{certificateId}` | 지금 학기만, 학습 1~40h, 준비 1~16주 | 🟨 |
@@ -102,7 +102,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `certificates` | `certificates` | C | `V202612232116__create_certificates.sql`에서 공용과 개인 회차를 함께 관리. 공용은 `owner_id IS NULL`, 개인은 회원 탈퇴 시 CASCADE |
 | `plans` | `plans` | C | `V202612232045__create_plans.sql`. DTO·엔티티·CHECK 검증. `study_days`는 월~일 순 7비트(월=1, 일=64). 내 유형 FK는 B 테이블 생성 후 추가 |
 | `user_certificates` | `user_certificates` | C | BIGINT ID, 사용자·자격증·학기 조합 UNIQUE |
-| `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 날짜 범위 인덱스 |
+| `study_logs` | `study_logs` | B | plan_id·certificate_id 중 정확히 하나. 원본 `date` → `study_date`(응답은 `date`). `UNIQUE NULLS NOT DISTINCT` → 계획용·자격증용 UNIQUE 두 개. 날짜 범위 인덱스 |
 | `ai_usage` | `ai_usage` | B | `INSERT ... ON DUPLICATE KEY UPDATE`. `day`·`count` → `usage_date`·`used_count` (SQL 키워드와 겹침) |
 
 ### PostgreSQL → MySQL 타입
@@ -127,7 +127,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 | `reset_my_data` | 체험 계정 전체 초기화 | (필요 시) `UserService` | A | ⬜ |
 | `sync_current_semester` | 학기 설정을 지금 학기 행에 복사 | 옮기지 않음: 학기 설정을 `semesters` 에만 둬서 복사할 일이 없음 | B | - |
 | `current_semester_id` | 지금 학기 id | `CurrentSemesterService.get` (user 도메인) | B | 🟨 |
-| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 자격증·기록은 각 PR에서 연동 | B·C | 🟨 |
+| `fill_semester_id` | 새 계획·자격증·기록에 지금 학기 자동 채움 | plans 등록은 `SemesterService.lockCurrentForPlans` → `CurrentSemesterService.getForUpdate` 및 소유권 확인. 기록도 같은 방식 (`StudyLogService.save`). 자격증은 해당 PR에서 연동 | B·C | 🟨 |
 | `switch_semester` | 학기 전환 | `SemesterService.switchSemester` (지금 학기 변경은 user 도메인 `CurrentSemesterService`) | B | 🟨 |
 | `start_next_semester` | 다음 학기 시작 | `SemesterService.startNextSemester` | B | 🟨 |
 | `reset_current_semester` | 이번 학기 초기화 | `SemesterService` | B | ⬜ |
@@ -183,7 +183,7 @@ Spring Security `oauth2Login()`을 쓰지 않고 OAuth 흐름을 직접 구현�
 - `PATCH`는 생략된 필드를 유지한다. 수업 학점과 시험 방식은 명시적 null로 지울 수 있다. `studyDays`도 생략하면 유지하며 null 또는 빈 배열은 요일을 모두 지운다. 단건 생성·일괄 생성·수정은 날짜와 주차를 함께 받을 때 일치 여부를 검증하고, 학기에 일부 겹친 날짜는 1~16주로 제한한다. 내 유형은 선행 테이블 및 소유권 검증이 준비된 후 연동한다.
 - 중단은 서버 시각을 저장하며 반복 중단은 기존 시각을 유지한다. 재시작은 중단 시각을 지운다. `POST /plans/bulk`는 `plans` 배열의 항목을 한 트랜잭션으로 생성하며, 기존 건수 포함 30개 제한과 제목 중복을 검사하고 실패 시 전체를 취소한다.
 - 프론트 연동: 응답 `stoppedAt`은 날짜가 아니라 UTC 시각이다. 예보·화면에서 한국 날짜가 필요하면 `Asia/Seoul`로 변환한 `YYYY-MM-DD`를 사용한다. 예: `new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stoppedAt))`. 문자열 앞 10자를 자르면 한국 자정 전후에 날짜가 틀릴 수 있다. 중단 당일까지 예보에 포함하고, 재시작 시 `stoppedAt`은 null이다. 프론트 적용 및 통합 테스트는 프론트 담당자와 확인한다.
-- 현재 서버에는 학습 기록 테이블이 없어 삭제 시 기록 CASCADE는 아직 검증할 수 없다. 기록 도메인에서 plan FK 및 삭제 정책을 적용할 때 함께 확인한다.
+- 계획을 삭제하면 그 계획의 학습 기록도 함께 삭제된다 (`study_logs.plan_id` FK `ON DELETE CASCADE`, #43).
 - 계획 목록·단건 등록 PR #24와 주차 재계산 PR #30이 머지된 `main`을 기준으로 한다.
 
 ### 개강일 변경 시 계획 주차 재계산
