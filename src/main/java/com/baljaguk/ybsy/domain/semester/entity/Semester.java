@@ -146,14 +146,35 @@ public class Semester extends BaseTimeEntity {
         if (semesterStart == null || studyStyle == null || dailyHours == null) {
             throw new IllegalArgumentException("개강일·공부 성향·요일별 시간은 비울 수 없습니다");
         }
+        changeExamWeeks(midtermWeek, finalWeek);
+        this.semesterStart = semesterStart;
+        this.studyStyle = studyStyle;
+        changeDailyHours(dailyHours);
+    }
+
+    /**
+     * 학기 파일에서 가져온 설정. 개강일과 공부 성향은 그대로 두므로 온보딩 전(개강일 없음)에도 쓸 수 있다.
+     *
+     * @param dailyHours 파일에 없으면 null. 그러면 지금 값을 그대로 둔다
+     * @throws IllegalArgumentException 시험 주차가 1~16 밖이거나 중간 ≥ 기말
+     */
+    public void applyImportedSettings(int midtermWeek, int finalWeek, DailyHours dailyHours) {
+        changeExamWeeks(midtermWeek, finalWeek);
+        if (dailyHours != null) {
+            changeDailyHours(dailyHours);
+        }
+    }
+
+    private void changeExamWeeks(int midtermWeek, int finalWeek) {
         if (!isExamWeek(midtermWeek) || !isExamWeek(finalWeek) || midtermWeek >= finalWeek) {
             throw new IllegalArgumentException(
                     "시험 주차는 1~" + LAST_WEEK + " 이고 중간고사가 기말고사보다 앞이어야 합니다: " + midtermWeek + ", " + finalWeek);
         }
-        this.semesterStart = semesterStart;
         this.midtermWeek = midtermWeek;
         this.finalWeek = finalWeek;
-        this.studyStyle = studyStyle;
+    }
+
+    private void changeDailyHours(DailyHours dailyHours) {
         this.monHours = dailyHours.mon();
         this.tueHours = dailyHours.tue();
         this.wedHours = dailyHours.wed();
